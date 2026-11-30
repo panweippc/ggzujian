@@ -112,6 +112,11 @@ export const CHECKS = Object.freeze([
     description: '前端 API 调用路径对照后端实际路由',
     script: 'check-api-contract.mjs', args: ['--json'], result: '仅路径存在性，不含字段校验', timeout: 30000,
   },
+  {
+    id: 'logs', name: '日志与轮转门禁',
+    description: 'console 接管/目录级轮转/配置位/超期归档/绕过 logs 目录写入',
+    script: 'check-logs.mjs', args: ['--json'], result: '静态+运行时巡检，活跃日志超限仅告警', timeout: 30000,
+  },
 ]);
 const BY_ID = new Map(CHECKS.map((c) => [c.id, c]));
 export const CHECK_IDS = [...BY_ID.keys()];

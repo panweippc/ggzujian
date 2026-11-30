@@ -72,6 +72,7 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-unused-deps.mjs'
             sh 'node scripts/check-ts-strict.mjs'
             sh 'node scripts/check-api-contract.mjs'
+            sh 'node scripts/check-logs.mjs'
           }
         }
       }

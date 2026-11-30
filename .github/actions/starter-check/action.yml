@@ -68,6 +68,7 @@ runs:
         node scripts/check-unused-deps.mjs
         node scripts/check-ts-strict.mjs
         node scripts/check-api-contract.mjs
+        node scripts/check-logs.mjs
 
     - name: 多数据库方言静态门禁
       shell: bash

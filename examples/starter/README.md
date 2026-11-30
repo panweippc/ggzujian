@@ -374,6 +374,14 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - 操作日志表新增 `traceId` / `requestBody` / `responseResult` / `durationMs` 四列（敏感字段自动打码）
 - 操作日志页可按 Trace ID 检索，展开可见请求参数、响应结果、耗时；慢接口（>800ms，`SLOW_REQUEST_MS` 可调）自动写安全告警
 
+**统一日志与自动轮转**（`server/services/logger.js`，零依赖 / Windows 与 Linux 同一套逻辑）
+- **新增菜单无需再写轮转代码**：`console.log/info/warn/error` 在 `server.js` 最顶部被接管，自动落 `logs/app.log`；业务用 `createLogger('模块名')` 则写 `logs/模块名.log`。定时器扫描 **`logs/` 目录下所有 `.log`**（按目录不按文件白名单），按大小（`LOG_MAX_SIZE_MB`，默认 10MB）+ 天数（`LOG_RETENTION_DAYS`，默认 14 天）自动归档清理，保留 `LOG_MAX_FILES` 份（默认 5）。
+- 输出 JSON Lines（`ts` / `level` / `traceId` / `pid` / `msg`），同请求链路日志自动带 Trace ID；终端仍按原样打印，`pm2 logs` / `docker logs` 可直接看。敏感字段（密码 / token / 身份证 / 手机号）自动打码。
+- 配置：`.env` 中 `LOG_DIR` / `LOG_LEVEL` / `LOG_MAX_SIZE_MB` / `LOG_MAX_FILES` / `LOG_RETENTION_DAYS` / `LOG_JSON` / `LOG_CONSOLE_CAPTURE` / `LOG_ROTATE_INTERVAL_MS`（均有默认值）。
+- 查看：`npm run logs:tail`（跨平台，Windows 无 `tail` 也能用，如 `node scripts/log-view.mjs tail app 100`）与 `npm run logs:verify`（轮转门禁）。
+- **Filebeat → Elasticsearch → Kibana（可选，未内置）**：Filebeat 直接采集 `LOG_DIR/*.log`，JSON 解析后按 `level` / `traceId` / `msg` 建索引与 data view。底座只保证产出结构化日志，ES/Kibana 需按部署环境单独搭建，不在 starter 默认依赖里。
+- 自动化：`npm run check:logs` / 前端「安全自检」新增「日志与轮转门禁」/ GitHub Actions 与 Jenkins 门禁均已接入，会检出绕过 `logs/` 目录直写日志的新代码。
+
 **统一文件服务**（`server/routes/files.js`）
 - 接口：`POST /files/upload`、`GET /files`、`GET /files/:key/preview`、`GET /files/:key/download`、`DELETE /files/:key`
 - 扩展名白名单 + 20MB 大小限制（`FILE_MAX_SIZE` 可调）；元数据入 `file_objects` 表

@@ -92,8 +92,9 @@ describe('安全自检 · 结果归一化', () => {
     expect(normalizeResult('sbom', { ok: false, counts: { critical: 1 }, findings: [] }).status).toBe('fail');
   });
 
-  it('白名单共 15 项（原 3 项 + 扩展 12 项）', () => {
-    expect(CHECK_IDS).toHaveLength(15);
+  it('白名单共 16 项（原 3 项 + 扩展 12 项 + 日志轮转 1 项）', () => {
+    expect(CHECK_IDS).toHaveLength(16);
+    expect(CHECK_IDS).toContain('logs');
   });
 
   it('非 JSON / 空输出归一为 error；未登记 id 走通用格式', () => {

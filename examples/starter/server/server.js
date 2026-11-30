@@ -41,6 +41,14 @@ import { writeAudit } from './middleware/audit.js';
 import { autoAuditMiddleware } from './middleware/auto-audit.js';
 import { createDataSource } from './services/datasource.js';
 import { prepareDatabase } from './services/db-compat-check.js';
+import { createLogger, installConsoleCapture, startAutoRotation, traceContextMiddleware } from './services/logger.js';
+
+// ⭐ 日志底座：先接管 console（此后所有 console.* 自动落 logs/app.log），再启动目录级轮转。
+// 新增菜单/路由无论用 logger 还是 console，日志都会写进 logs/ 并被自动轮转，无需再改这里。
+installConsoleCapture();
+const logRotation = startAutoRotation();
+const log = createLogger('app');
+log.info('[boot] logger 已接管 console，日志目录轮转已启动');
 
 // 统一数据接入层：业务通过 dataSource.query/execute/transaction 访问数据，屏蔽底层驱动差异。
 // 启动前自动识别真实数据库（DB_DRIVER=auto / 留空时）并跑方言冒烟自检，把"上线才报错"提前到启动期。
@@ -92,6 +100,7 @@ app.use(cors({ exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-API-Version'] 
 // 其余 X-Content-Type-Options / X-Frame-Options / HSTS / Referrer-Policy 等按默认启用。
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(traceMiddleware);
+app.use(traceContextMiddleware); // 把 traceId 注入日志异步上下文，同链路日志自动带 ID
 app.use(versionHeaderMiddleware());
 app.use(maintenanceMiddleware());
 app.use(createRateLimiters());
@@ -311,9 +320,9 @@ function clearRuntimePort() {
     if (cur.pid === process.pid) fs.unlinkSync(RUNTIME_PORT_FILE);
   } catch { /* 文件不存在或已损坏，忽略 */ }
 }
-process.on('exit', clearRuntimePort);
-process.on('SIGINT', () => { clearRuntimePort(); process.exit(0); });
-process.on('SIGTERM', () => { clearRuntimePort(); process.exit(0); });
+process.on('exit', () => { clearRuntimePort(); logRotation.stop(); });
+process.on('SIGINT', () => { clearRuntimePort(); logRotation.stop(); process.exit(0); });
+process.on('SIGTERM', () => { clearRuntimePort(); logRotation.stop(); process.exit(0); });
 
 function listenWithFallback(port, triesLeft) {
   const server = app.listen(port, () => {
