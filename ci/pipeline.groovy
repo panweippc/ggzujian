@@ -50,6 +50,8 @@ def run(Map cfg = [:]) {
           dir("${projectDir}/server") {
             sh 'node scripts/check-env.mjs'
             sh 'node scripts/check-secrets.mjs'
+            sh 'node scripts/check-audit.mjs --level critical --omit dev'
+            sh 'node scripts/check-schema-drift.mjs --dry-run'  // 只验证基准 SQL 可解析；真实漂移需数据库
             sh 'node scripts/check-code-quality.mjs'   // 报告项，不阻断
             sh 'node scripts/check-compliance.mjs'     // 自查项，不阻断
             sh 'node scripts/generate-openapi.mjs --check'
@@ -73,6 +75,11 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-ts-strict.mjs'
             sh 'node scripts/check-api-contract.mjs'
             sh 'node scripts/check-logs.mjs'
+            sh 'node scripts/check-list-order.mjs'
+            sh 'node scripts/check-ui-conventions.mjs'
+            sh 'node scripts/check-state-backend.mjs'
+            sh 'node scripts/check-error-codes.mjs'
+            sh 'node scripts/check-new-capabilities.mjs'
           }
         }
       }

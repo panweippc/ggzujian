@@ -21,9 +21,18 @@ const findings = [];
 const add = (level, message, file = '') => findings.push({ level, message, file });
 
 const backupDir = args.val('dir', path.join(SERVER, 'backups'));
-const manifests = fs.existsSync(backupDir)
-  ? fs.readdirSync(backupDir).filter((f) => f.endsWith('.manifest.json')).map((f) => path.join(backupDir, f))
-  : [];
+// backup-orchestrator 落盘在 backups/manual/，历史备份也可能在 backups/ 顶层或其他子目录：
+// 递归收集所有 manifest，避免"做了备份却永远扫不到"的假阴性。
+function collectManifests(dir, out = [], depth = 0) {
+  if (depth > 3 || !fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) collectManifests(full, out, depth + 1);
+    else if (entry.isFile() && entry.name.endsWith('.manifest.json')) out.push(full);
+  }
+  return out;
+}
+const manifests = collectManifests(backupDir).sort();
 const envText = readOr(path.join(SERVER, '.env'));
 const em = envText.match(/^BACKUP_ENCRYPT_KEY\s*=\s*(.*)$/m);
 const secret = process.env.BACKUP_ENCRYPT_KEY || (em ? em[1].split('#')[0].trim() : '');

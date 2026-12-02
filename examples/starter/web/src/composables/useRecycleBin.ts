@@ -5,6 +5,7 @@
  */
 import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import { PAGE_SIZE } from '../utils/ui-defaults';
 import {
   getRecycleBin, getRecycleModules, restoreRecycleItem, purgeRecycleItem,
 } from '../services/api';
@@ -25,7 +26,7 @@ const loading = ref(false);
 const list = ref<RecycleItem[]>([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = ref(20);
+const pageSize = ref(PAGE_SIZE);
 const keepDays = ref(30);
 const keyword = ref('');
 const module = ref('');

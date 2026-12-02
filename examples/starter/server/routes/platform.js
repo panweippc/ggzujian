@@ -21,7 +21,7 @@ const err = (res, code, msg) => res.status(code).json({ success: false, message:
 /* ==================== 1. 工作流引擎 ==================== */
 // 流程定义 CRUD
 router.get('/workflows', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM workflow_definitions ORDER BY id'); ok(res, rows.map((r) => ({ ...r, nodes: jsonParse(r.nodes, []), edges: jsonParse(r.edges, []) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM workflow_definitions ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, nodes: jsonParse(r.nodes, []), edges: jsonParse(r.edges, []) }))); }
   catch { err(res, 500, '读取流程定义失败'); }
 });
 router.post('/workflows', async (req, res) => {
@@ -126,7 +126,7 @@ router.get('/workflows/instances/:id', async (req, res) => {
 
 /* ==================== 2. 表单设计器 ==================== */
 router.get('/form-schemas', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM form_schemas ORDER BY id'); ok(res, rows.map((r) => ({ ...r, schemaData: jsonParse(r.schemaData, []) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM form_schemas ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, schemaData: jsonParse(r.schemaData, []) }))); }
   catch { err(res, 500, '读取表单失败'); }
 });
 router.post('/form-schemas', async (req, res) => {
@@ -147,7 +147,7 @@ router.delete('/form-schemas/:id', async (req, res) => {
 
 /* ==================== 3. 报表 / BI ==================== */
 router.get('/reports', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM report_definitions ORDER BY id'); ok(res, rows); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM report_definitions ORDER BY id DESC'); ok(res, rows); }
   catch { err(res, 500, '读取报表定义失败'); }
 });
 // 只读 SQL 校验：必须是单条 SELECT，禁止分号后还有语句、禁止危险关键字
@@ -177,7 +177,7 @@ router.get('/reports/:code/data', async (req, res) => {
 
 /* ==================== 4. 多租户 / 套餐 ==================== */
 router.get('/tenants', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT t.*, p.name planName FROM tenants t LEFT JOIN plans p ON t.planId=p.id ORDER BY t.id'); ok(res, rows.map((r) => ({ ...r, config: jsonParse(r.config, {}) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT t.*, p.name planName FROM tenants t LEFT JOIN plans p ON t.planId=p.id ORDER BY t.id DESC'); ok(res, rows.map((r) => ({ ...r, config: jsonParse(r.config, {}) }))); }
   catch { err(res, 500, '读取租户失败'); }
 });
 router.post('/tenants', async (req, res) => {
@@ -192,7 +192,7 @@ router.put('/tenants/:id', async (req, res) => {
   catch { err(res, 500, '更新失败'); }
 });
 router.get('/plans', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM plans ORDER BY id'); ok(res, rows.map((r) => ({ ...r, limits: jsonParse(r.limits, {}) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM plans ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, limits: jsonParse(r.limits, {}) }))); }
   catch { err(res, 500, '读取套餐失败'); }
 });
 router.post('/plans', async (req, res) => {
@@ -251,7 +251,7 @@ router.delete('/delegations/:id', async (req, res) => {
 
 /* ==================== 6. 事件订阅 / Webhook ==================== */
 router.get('/event-subscriptions', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT id,eventKey,targetUrl,enabled,lastTriggerAt,createdAt FROM event_subscriptions ORDER BY id'); ok(res, rows); }
+  try { const [rows] = await poolOf(req).execute('SELECT id,eventKey,targetUrl,enabled,lastTriggerAt,createdAt FROM event_subscriptions ORDER BY id DESC'); ok(res, rows); }
   catch { err(res, 500, '读取订阅失败'); }
 });
 router.post('/event-subscriptions', async (req, res) => {
@@ -281,7 +281,7 @@ router.post('/event-subscriptions/:id/test', async (req, res) => {
 
 /* ==================== 7. ETL 数据同步 ==================== */
 router.get('/etl', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM etl_pipelines ORDER BY id'); ok(res, rows.map((r) => ({ ...r, sourceConfig: jsonParse(r.sourceConfig, {}), fieldMap: jsonParse(r.fieldMap, {}) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM etl_pipelines ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, sourceConfig: jsonParse(r.sourceConfig, {}), fieldMap: jsonParse(r.fieldMap, {}) }))); }
   catch { err(res, 500, '读取ETL失败'); }
 });
 router.post('/etl', async (req, res) => {
@@ -317,7 +317,7 @@ router.post('/etl/:id/run', async (req, res) => {
 
 /* ==================== 8. 开放平台 API 密钥 ==================== */
 router.get('/api-keys', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT id,appName,accessKey,scopeList,expiresAt,status,createdAt FROM api_keys ORDER BY id'); ok(res, rows.map((r) => ({ ...r, scopeList: jsonParse(r.scopeList, []) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT id,appName,accessKey,scopeList,expiresAt,status,createdAt FROM api_keys ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, scopeList: jsonParse(r.scopeList, []) }))); }
   catch { err(res, 500, '读取密钥失败'); }
 });
 router.post('/api-keys', async (req, res) => {

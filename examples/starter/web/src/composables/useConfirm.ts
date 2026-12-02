@@ -46,6 +46,18 @@ export async function confirmAction(message: string, title = '提示'): Promise<
   } catch { return false; }
 }
 
+/** 删除确认：统一文案，取消返回 false，不抛异常 */
+export async function confirmDelete(name: string, title = '删除确认'): Promise<boolean> {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除「${name}」吗？此操作不可恢复。`,
+      title,
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    );
+    return true;
+  } catch { return false; }
+}
+
 export function useConfirm() {
-  return { confirmDanger, confirmAction };
+  return { confirmDanger, confirmAction, confirmDelete };
 }

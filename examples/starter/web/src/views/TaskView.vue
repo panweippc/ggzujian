@@ -17,7 +17,7 @@
         </el-table-column>
         <el-table-column prop="description" label="说明" min-width="200" show-overflow-tooltip />
         <el-table-column prop="lastRunAt" label="上次执行" width="170">
-          <template #default="{ row }">{{ row.lastRunAt ? row.lastRunAt.replace('T', ' ').slice(0, 19) : '—' }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.lastRunAt) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag></template>
@@ -53,10 +53,10 @@
     <el-dialog v-model="historyVisible" :title="`执行日志 - ${historyTaskName}`" width="720px" destroy-on-close>
       <el-table :data="historyRows" v-loading="historyLoading" size="small" border style="width:100%">
         <el-table-column prop="executedAt" label="执行时间" width="180">
-          <template #default="{ row }">{{ String(row.executedAt).replace('T',' ').slice(0,19) }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.executedAt) }}</template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="100">
-          <template #default="{ row }"><el-tag size="small" :type="row.status==='success'?'success':'danger'">{{ row.status }}</el-tag></template>
+          <template #default="{ row }"><el-tag size="small" :type="statusTag(row.status)">{{ row.status }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="durationMs" label="耗时(ms)" width="100" />
         <el-table-column prop="retryCount" label="重试次数" width="90" />
@@ -68,8 +68,10 @@
 </template>
 
 <script setup lang="ts">
+import { statusTag, formatDateTime } from '../utils/ui-defaults';
 import { ref, reactive, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
 import CronEditor from '../components/CronEditor.vue';
 import { getTasks, toggleTask, createTask, updateTask, deleteTask, getTaskHistory } from '../services/api';
@@ -123,7 +125,7 @@ async function save() {
 }
 async function remove(row: any) {
   try {
-    await ElMessageBox.confirm(`删除任务「${row.taskName}」？`, '提示', { type: 'warning' });
+    if (!(await confirmDelete(row.taskName))) return;
     await deleteTask(row.id); ElMessage.success('已删除'); load();
   } catch {}
 }

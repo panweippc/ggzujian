@@ -22,7 +22,7 @@ import messageRouter from './routes/messages.js';
 import baseDataRouter from './routes/base-data.js';
 import recycleRouter, { purgeExpired } from './routes/recycle.js';
 import auditExtRouter from './routes/audit-ext.js';
-import gatewayExtRouter from './routes/gateway-ext.js';
+import gatewayExtRouter, { apiDocsHandler, createOpenRouter } from './routes/gateway-ext.js';
 import enterpriseRouter from './routes/enterprise.js';
 import platformRouter from './routes/platform.js';
 import platformOpsRouter from './routes/platform-ops.js';
@@ -39,9 +39,20 @@ import {
 import { idempotencyMiddleware } from './middleware/idempotency.js';
 import { writeAudit } from './middleware/audit.js';
 import { autoAuditMiddleware } from './middleware/auto-audit.js';
+import { responseShapeMiddleware, apiNotFound, apiErrorHandler } from './middleware/response-shape.js';
 import { createDataSource } from './services/datasource.js';
 import { prepareDatabase } from './services/db-compat-check.js';
 import { createLogger, installConsoleCapture, startAutoRotation, traceContextMiddleware } from './services/logger.js';
+import { createTokenRefreshService } from './services/token-refresh.js';
+// 新增能力（快照/根因/归档/配置回滚/异步导出/方言）
+import createCapabilitiesRouter from './routes/capabilities.js';
+import { createAuditSnapshotService } from './services/audit-snapshot.js';
+import { createRootCauseService } from './services/root-cause.js';
+import { createArchiveService } from './services/audit-archive.js';
+import { createConfigAudit } from './services/config-audit.js';
+import { createExportQueue } from './services/export-queue.js';
+import { supportedDrivers } from './services/dialect-ddl.js';
+import { setRuntimeConfig } from './services/runtime-config.js';
 
 // ⭐ 日志底座：先接管 console（此后所有 console.* 自动落 logs/app.log），再启动目录级轮转。
 // 新增菜单/路由无论用 logger 还是 console，日志都会写进 logs/ 并被自动轮转，无需再改这里。
@@ -58,11 +69,13 @@ const pool = dataSource.raw;
 console.log(`[datasource] driver=${resolvedDriver}${dataSource.__placeholder ? ' (预留适配器，尚未接入真实驱动)' : ''}`);
 
 // ① JWT
-const { signToken, verifyToken } = createSecurity({
+const { signToken, verifyToken, secret: jwtSecret } = createSecurity({
   secret: process.env.JWT_SECRET,
   previousSecret: process.env.JWT_SECRET_PREVIOUS,
   expires: process.env.JWT_EXPIRES || '12h'
 });
+// Refresh Token：独立 REFRESH_SECRET（未配置时回退 JWT_SECRET 并告警），签发的新 access token 用同一把 JWT 密钥
+const tokenRefresh = createTokenRefreshService({ pool, accessSecret: jwtSecret, buildPayload: buildLoginPayload });
 // ② 验证码
 const captcha = createCaptcha({ ttl: 5 * 60 * 1000 });
 // ③ 操作日志（列名与默认一致，无需 columns；不同则传 columns 映射）
@@ -93,6 +106,38 @@ const app = express();
 // 供路由模块共享数据库连接池（qygl 约定：req.app.locals.pool）
 app.locals.pool = pool;
 app.locals.alert = alert; // 供网关慢接口告警 / 消息中心复用
+
+// —— 新增能力服务（单例；auto-audit 从 locals 取快照服务，无需逐路由埋点）——
+const auditSnapshot = createAuditSnapshotService({ pool, logger: log });
+const configAudit = createConfigAudit({
+  pool, logger: log,
+  apply: ({ key, value, operator }) => setRuntimeConfig(pool, key, value, operator),
+});
+// 根因归因的四路信号源均可注入；自检结果由前端把面板当前值传入（服务端默认空数组）
+const rootCauseDeps = {
+  logger: log,
+  logProvider: async ({ limit = 100 } = {}) => {
+    const [rows] = await pool.query(
+      'SELECT id, level, message, errorCode, createdAt FROM operation_logs ORDER BY id DESC LIMIT ?',
+      [Number(limit) || 100]
+    );
+    return rows;
+  },
+  checkProvider: async () => [],
+  deployProvider: async () => configAudit.history({ limit: 20 }),
+};
+const rootCause = createRootCauseService(rootCauseDeps);
+const archive = createArchiveService({
+  pool, logger: log,
+  archiveDir: path.join(process.cwd(), 'backups', 'archives'),
+});
+const exportQueue = createExportQueue({
+  pool, logger: log,
+  workDir: path.join(process.cwd(), 'data', 'export-queue'),
+});
+app.locals.auditSnapshot = auditSnapshot;
+exportQueue.startWorker(5000);
+exportQueue.cleanupExpired();
 // ⭐ 统一网关（底座第3部分）：CORS → TraceID → 限流 → 计时 → 审计上下文 → body 解析
 // 暴露 X-Request-Id 给前端，便于全链路检索
 app.use(cors({ exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-API-Version'] }));
@@ -101,6 +146,7 @@ app.use(cors({ exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-API-Version'] 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(traceMiddleware);
 app.use(traceContextMiddleware); // 把 traceId 注入日志异步上下文，同链路日志自动带 ID
+app.use(responseShapeMiddleware()); // 统一响应结构：所有 { success } 自动补 code
 app.use(versionHeaderMiddleware());
 app.use(maintenanceMiddleware());
 app.use(createRateLimiters());
@@ -190,11 +236,16 @@ app.post('/api/login', createLoginLimiter(), async (req, res) => {
     id: user.id, username: user.username, password: user.password,
     roleName: user.role, tokenVersion: user.token_version || 0
   }));
+  // 登录时补签刷新令牌，前端 401 拦截器可据此静默续期
+  const refreshToken = tokenRefresh.signRefreshToken(user);
   await writeAudit(pool, req, {
     userId: user.id, username: user.username, action: 'login', module: 'auth', ipAddress: req.ip,
   }).catch(() => {});
-  res.json({ success: true, data: { token, username: user.username, role: user.role } });
+  res.json({ success: true, data: { token, refreshToken, username: user.username, role: user.role } });
 });
+
+// 公开接口：刷新 access token（前端 admin-ui 401 拦截器调用；必须在全局 requireAuth 之前）
+app.post('/api/refresh', tokenRefresh.handler);
 
 // 示例：新增用户时校验密码强度（前后端规则一致）
 app.post('/api/users', requireAuth, async (req, res) => {
@@ -232,8 +283,21 @@ app.get('/api/ip-check', async (req, res) => {
 app.use('/api', createSseRouter(verifyToken));
 setInterval(() => sseBus.heartbeat(), 25_000).unref?.();
 
+// 运行时 OpenAPI 文档公开可读：提前挂载，避免被 requireAuth 拦截
+app.get('/api/api-docs.json', apiDocsHandler);
+
+// 开放平台示例接口：仅用 API Key 鉴权，必须先于全局 JWT requireAuth 挂载
+app.use(createOpenRouter({ pool }));
+
 // —— 挂载鉴权：之后的接口都需要 token ——
 app.use('/api', requireAuth);
+
+// 新增能力统一路由（快照回放/根因归因/归档/配置回滚/方言/异步导出）
+app.use('/api', createCapabilitiesRouter({
+  auditSnapshot, rootCause, archive, configAudit, exportQueue,
+  workDir: path.join(process.cwd(), 'data', 'export-queue'),
+  createRootCauseService, rootCauseDeps, supportedDrivers,
+}));
 
 // 系统管理接口（用户/角色/菜单/部门/备份/个人中心）—— 从 qygl 迁移
 app.use('/api', systemRouter);
@@ -300,6 +364,10 @@ app.get('/api/logs', async (req, res) => {
   const [rows] = await pool.execute(`SELECT * FROM operation_logs ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [...params, +pageSize, offset]);
   res.json({ success: true, data: rows, total });
 });
+
+// ---------- 统一 404 / 错误处理（必须在所有路由之后）----------
+app.use(apiNotFound);
+app.use(apiErrorHandler);
 
 // ---------- 端口自动探测：默认 PORT 被占用时自动顺延，并把实际端口写给前端代理 ----------
 const __serverDir = path.dirname(fileURLToPath(import.meta.url));

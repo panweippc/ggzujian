@@ -130,7 +130,7 @@ router.get('/me/permissions', async (req, res) => {
 router.get('/departments', async (req, res) => {
   try {
     const { pool } = req.app.locals;
-    const [rows] = await pool.execute('SELECT * FROM departments ORDER BY id');
+    const [rows] = await pool.execute('SELECT * FROM departments ORDER BY id DESC');
     res.json({ success: true, data: rows });
   } catch (e) { res.status(500).json({ success: false, message: '获取部门失败' }); }
 });
@@ -139,7 +139,7 @@ router.get('/departments', async (req, res) => {
 router.get('/roles', adminOnly, async (req, res) => {
   try {
     const { pool } = req.app.locals;
-    const [rows] = await pool.execute('SELECT * FROM roles ORDER BY id');
+    const [rows] = await pool.execute('SELECT * FROM roles ORDER BY id DESC');
     res.json({ success: true, data: rows });
   } catch (e) { res.status(500).json({ success: false, message: '获取角色列表失败' }); }
 });
@@ -354,7 +354,7 @@ router.get('/employees', async (req, res) => {
     // 行级：按角色 dataScope 注入过滤条件
     if (perms.dataScope === 'dept' && perms.department) { sql += ' AND department = ?'; args.push(perms.department); }
     else if (perms.dataScope === 'self') { sql += ' AND name = ?'; args.push(req.user?.name || req.user?.username || ''); }
-    sql += ' ORDER BY id';
+    sql += ' ORDER BY id DESC';
     const [rows] = await pool.execute(sql, args);
     // 字段级：先解密落库密文（兼容迁移前明文），再按数据范围列级脱敏
     const fc = fieldCrypto();

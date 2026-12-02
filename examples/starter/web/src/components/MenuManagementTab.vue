@@ -6,7 +6,7 @@
     </div>
     <div class="tip">菜单的 id 与前端 <code>config.ts</code> 的 SIDE_MENUS 对应；角色分配菜单后，用户登录只看到有权限的菜单。</div>
     <el-table :data="menus" v-loading="loading" size="small" border row-key="id" style="width:100%">
-      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="id" label="ID" :width="ID_COLUMN.width" align="center" />
       <el-table-column prop="name" label="菜单名称" width="160" />
       <el-table-column prop="path" label="路由路径" width="160">
         <template #default="{ row }"><code>{{ row.path }}</code></template>
@@ -15,9 +15,9 @@
       <el-table-column prop="icon" label="图标" width="100" />
       <el-table-column prop="sort" label="排序" width="80" />
       <el-table-column label="状态" width="90">
-        <template #default="{ row }"><el-tag size="small" :type="row.status === '启用' ? 'success' : 'info'">{{ row.status }}</el-tag></template>
+        <template #default="{ row }"><el-tag size="small" :type="statusTag(row.status)">{{ row.status }}</el-tag></template>
       </el-table-column>
-      <el-table-column label="操作" width="140" fixed="right">
+      <el-table-column label="操作" :width="ACTION_COLUMN.width" fixed="right" align="center">
         <template #default="{ row }">
           <el-button link type="primary" size="small" v-perm="'system:menu:update'" @click="edit(row)">编辑</el-button>
           <el-button link type="danger" size="small" v-perm="'system:menu:delete'" @click="remove(row)">删除</el-button>
@@ -46,8 +46,11 @@
 </template>
 
 <script setup lang="ts">
+
+import { statusTag, ID_COLUMN, ACTION_COLUMN } from '../utils/ui-defaults';
 import { ref, reactive, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { confirmDelete } from '../composables/useConfirm';
 
 const API = '/api';
 const loading = ref(false);
@@ -92,7 +95,7 @@ async function save() {
 }
 async function remove(row: any) {
   try {
-    await ElMessageBox.confirm(`删除菜单「${row.name}」？`, '提示', { type: 'warning' });
+    if (!(await confirmDelete(`菜单「${row.name}」`, '删除确认'))) return;
     const r = await fetchApi(`/menus/${row.id}`, { method: 'DELETE', body: JSON.stringify({ adminPassword: await askPwd() }) });
     if (r.success) { ElMessage.success('已删除'); load(); } else ElMessage.error(r.message || '删除失败');
   } catch {}

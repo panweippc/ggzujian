@@ -17,6 +17,13 @@ export const useUserStore = defineStore('user', {
   getters: {
     isLoggedIn: (s) => !!s.token,
     displayName: (s) => s.username || '未登录',
+    // 管理员判定：后端权限优先，兼容本地历史角色口径（供视图/组件统一使用）
+    isAdmin: (s) => {
+      const adminRoles = ['admin', '系统管理员', '总经理', '管理员'];
+      const role = (s.role || '').toLowerCase();
+      const username = (s.username || '').toLowerCase();
+      return !!(s.perms?.isAdmin || adminRoles.includes(role) || adminRoles.includes(username));
+    },
     // 权限上下文：未加载时用空权限（安全默认值），避免放行
     permissions: (s): MyPermissions => s.perms || DEFAULT_PERMS,
   },

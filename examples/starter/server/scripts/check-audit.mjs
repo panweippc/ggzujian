@@ -30,7 +30,13 @@ if (!ORDER[LEVEL]) { console.error(`[失败] --level 仅支持 low/moderate/high
 // 用 npm 原生命令生成 JSON 报告（npm 自身决定审计逻辑，本脚本只做阈值判定）
 const npmArgs = ['audit', '--json', '--audit-level=low'];
 if (OMIT) npmArgs.push(`--omit=${OMIT}`);
-const r = spawnSync('npm', npmArgs, { cwd: SERVER, encoding: 'utf8', timeout: 120000 });
+// npm 入口：优先用调用方 npm_execpath，其次用与当前 node 配套的 npm-cli.js（托管 Node 环境 PATH 里没有 npm）
+const bundledNpm = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const npmEntry = process.env.npm_execpath || (fs.existsSync(bundledNpm) ? bundledNpm : 'npm');
+const useNode = npmEntry.endsWith('.js');
+const r = useNode
+  ? spawnSync(process.execPath, [npmEntry, ...npmArgs], { cwd: SERVER, encoding: 'utf8', timeout: 120000 })
+  : spawnSync(npmEntry, npmArgs, { cwd: SERVER, encoding: 'utf8', timeout: 120000 });
 if (r.error) {
   console.error('[失败] 无法执行 npm audit：' + r.error.message);
   process.exit(1);

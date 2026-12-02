@@ -18,6 +18,7 @@ import { storageDriver, setRuntimeConfig, refreshRuntimeConfig } from '../servic
 import { addRecycleItem } from './recycle.js';
 import { previewPolicy, buildConvertUrl } from '../services/file-preview.js';
 import { adminOnly } from '../middleware/role.js';
+import { parsePagination } from '../services/query.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
@@ -125,12 +126,11 @@ router.post('/files/upload', upload.single('file'), async (req, res) => {
 
 /** 列表：分页查询文件元数据 */
 router.get('/files', adminOnly, async (req, res) => {
-  const { page = 1, pageSize = 30 } = req.query;
-  const offset = (Number(page) - 1) * Number(pageSize);
+  const { pageSize, offset } = parsePagination(req.query, { defaultPageSize: 30 });
   try {
     const [[{ total }]] = await poolOf(req).execute(`SELECT COUNT(*) total FROM ${META_TABLE}`);
     const [rows] = await poolOf(req).execute(
-      `SELECT * FROM ${META_TABLE} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [+pageSize, offset]
+      `SELECT * FROM ${META_TABLE} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [pageSize, offset]
     );
     res.json({ success: true, data: rows, total });
   } catch (e) { res.status(500).json({ success: false, message: '读取文件列表失败' }); }

@@ -40,6 +40,13 @@ const MODULE_MAP = {
 
 const ACTION_BY_METHOD = { POST: 'create', PUT: 'update', PATCH: 'update', DELETE: 'delete', GET: 'read' };
 
+// 高危操作：除所有 DELETE 外，还包含回滚/重置/吊销/密钥与权限变更。
+// 这些请求在写审计日志的同时额外落一份上下文快照，供「操作回放」使用。
+const HIGH_RISK_PATH = /\/(rollback|reset-password|revoke|secrets?|api-keys?|permissions?|roles?|disable)(?:\/|$)/i;
+function isHighRisk(method, pathname) {
+  return method === 'DELETE' || HIGH_RISK_PATH.test(pathname);
+}
+
 function inferModule(pathname) {
   const seg = pathname.replace(/^\/api\//, '').split('/')[0] || '';
   return MODULE_MAP[seg] || seg || 'api';
@@ -91,6 +98,25 @@ export function autoAuditMiddleware() {
             action, module, detail, durationMs,
             ipAddress: req.ip || '',
           }).catch(() => { /* 审计失败绝不影响业务响应 */ });
+
+          // 高危操作快照：由 server.js 注入到 app.locals，缺失时静默跳过（不影响业务）
+          const snapshotSvc = req.app?.locals?.auditSnapshot;
+          if (snapshotSvc && isHighRisk(method, pathname)) {
+            Promise.resolve(snapshotSvc.capture({
+              userId: String(req.user?.id || ''),
+              username: operatorOf(req),
+              action,
+              resource: module,
+              resourceId: String(req.params?.id || req.body?.id || ''),
+              method,
+              path: pathname,
+              ip: req.ip || '',
+              userAgent: req.get?.('user-agent') || '',
+              before: req._snapshotBefore ?? null,
+              after: { status: res.statusCode },
+              meta: { durationMs, traceId: req.traceId || '' },
+            })).catch(() => { /* 快照失败绝不影响业务响应 */ });
+          }
         } catch { /* 同上 */ }
       });
     }

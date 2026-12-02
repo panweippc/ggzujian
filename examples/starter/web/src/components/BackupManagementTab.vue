@@ -34,8 +34,11 @@
 </template>
 
 <script setup lang="ts">
+
+import { formatDateTime } from '../utils/ui-defaults';
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '../stores/user'
 
 interface BackupItem {
   name: string
@@ -48,22 +51,15 @@ const loading = ref(false)
 const creating = ref(false)
 const backups = ref<BackupItem[]>([])
 
-const isAdmin = computed(() => {
-  const role = localStorage.getItem('role') || ''
-  const username = localStorage.getItem('username') || ''
-  const adminRoles = ['系统管理员', '总经理', 'admin', '管理员']
-  return adminRoles.includes(role) || adminRoles.includes(username)
-})
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin)
 
 const token = () => localStorage.getItem('token') || ''
 const authHeaders = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` })
 
 function formatTime(t: string | Date) {
-  if (!t) return ''
-  const d = new Date(t)
-  if (isNaN(d.getTime())) return String(t)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  const s = formatDateTime(t)
+  return s === '—' ? String(t || '') : s
 }
 
 async function fetchBackups() {

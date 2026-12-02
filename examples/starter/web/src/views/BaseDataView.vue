@@ -66,7 +66,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
 import {
   getBaseDataTree, createBaseData, updateBaseData, deleteBaseData, type BaseDataItem
@@ -114,7 +115,7 @@ async function save() {
 }
 async function remove(row: BaseDataItem) {
   try {
-    await ElMessageBox.confirm(`确认删除「${row.name}」？`, '提示', { type: 'warning' });
+    if (!(await confirmDelete(row.name))) return;
     await deleteBaseData(row.id);
     ElMessage.success('删除成功');
     await load();

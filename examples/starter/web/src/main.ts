@@ -6,33 +6,20 @@ import 'element-plus/dist/index.css';
 import './assets/styles/variables.css';
 import './assets/styles/themes.css';
 import './assets/styles/responsive.css';
-import axios from 'axios';
-import {
-  createTokenStore, installAuthInterceptors, installFetchToken, startIdleDetector
-} from '@panweippc/admin-ui/utils';
+import { startIdleDetector } from '@panweippc/admin-ui/utils';
 import App from './App.vue';
 import router from './router';
 import { useUserStore } from './stores/user';
+import { tokenStore } from './services/api';
 import { setLocale, locale } from './i18n';
 import { registerPWA } from './pwa';
 import { bootstrapMicroFrontend } from './micro';
 
-// token 存储（key 与 services/api.ts、stores/user.ts 保持一致：token）
-const store = createTokenStore({ access: 'token', refresh: 'refreshToken' });
-
-// axios 拦截器（401 刷新需后端实现 /api/refresh，未实现时清理并跳登录）
-const api = axios.create({ baseURL: '/api' });
-installAuthInterceptors(api, {
-  store,
-  onUnauthorized: () => { store.clear(); router.push('/login'); }
-});
-installFetchToken(store); // 原生 fetch('/api/...') 自动带 token
-
-// 空闲 30 分钟自动登出（RBAC 底座能力）
+// token/axios/401 统一由 services/api.ts 提供，这里只复用同一个 store 做空闲登出
 startIdleDetector({
   timeout: 30 * 60 * 1000,
   loginPath: '/login',
-  onTimeout: () => store.clear()
+  onTimeout: () => tokenStore.clear()
 });
 
 const app = createApp(App);

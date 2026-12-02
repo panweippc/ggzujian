@@ -58,7 +58,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useUserStore } from '../stores/user'
 
+const userStore = useUserStore()
 const currentUser = ref('')
 const currentUsername = ref('')
 const userRole = ref('')
@@ -75,8 +77,8 @@ const uploadHeaders = computed(() => {
 const avatarText = computed(() => currentUser.value.charAt(0).toUpperCase())
 
 const loadData = () => {
-  currentUsername.value = localStorage.getItem('username') || ''
-  userRole.value = localStorage.getItem('role') || ''
+  currentUsername.value = userStore.username
+  userRole.value = userStore.role
   const username = currentUsername.value
   if (username === 'admin') {
     currentUser.value = '系统管理员'

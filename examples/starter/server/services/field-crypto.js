@@ -6,7 +6,8 @@
  *   - iv：GCM  nonce，12 字节随机
  *   - tag：GCM 认证标签，篡改后解密必然失败（不会返回错误明文）
  *
- * 密钥来源优先级：DATA_ENCRYPT_KEY > SECRETS_MASTER_KEY > JWT_SECRET（回退时会在启动时告警）。
+ * 密钥来源优先级：DATA_ENCRYPT_KEY > SECRETS_MASTER_KEY > JWT_SECRET。
+ * 生产环境必须配置独立密钥，禁止回退 JWT_SECRET；开发环境回退时会告警。
  * 轮换：DATA_ENCRYPT_KEY_PREVIOUS（逗号分隔多个旧密钥）解密时逐个尝试；
  *       rotate() 可把旧密钥加密的字段迁到当前主密钥。
  *
@@ -93,8 +94,14 @@ export function rotateField(value, secrets = [], newSecret) {
  * 未配置任何密钥时抛错（不静默降级），避免"以为加密了其实存明文"。
  */
 export function createFieldCrypto({ secret, previousSecrets } = {}) {
-  const master = secret || process.env.DATA_ENCRYPT_KEY || process.env.SECRETS_MASTER_KEY || process.env.JWT_SECRET;
-  if (!master) throw new Error('字段加密密钥缺失：请配置 DATA_ENCRYPT_KEY（或 SECRETS_MASTER_KEY / JWT_SECRET）');
+  const explicit = secret || process.env.DATA_ENCRYPT_KEY || process.env.SECRETS_MASTER_KEY;
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!explicit && isProd) {
+    throw new Error('生产环境必须独立配置 DATA_ENCRYPT_KEY（或 SECRETS_MASTER_KEY），禁止回退 JWT_SECRET');
+  }
+  const master = explicit || process.env.JWT_SECRET;
+  if (!master) throw new Error('字段加密密钥缺失：请配置 DATA_ENCRYPT_KEY（或 SECRETS_MASTER_KEY；开发环境可用 JWT_SECRET 回退）');
+  if (!explicit) console.warn('[field-crypto] 未配置独立加密密钥，开发环境回退使用 JWT_SECRET；生产环境将拒绝启动。');
   const raw = previousSecrets ?? process.env.DATA_ENCRYPT_KEY_PREVIOUS ?? '';
   const prev = (Array.isArray(raw) ? raw : String(raw).split(',')).map((s) => String(s).trim()).filter(Boolean);
   const keys = [...new Set([master, ...prev])];

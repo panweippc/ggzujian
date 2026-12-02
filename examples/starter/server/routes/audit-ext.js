@@ -10,6 +10,7 @@ import express from 'express';
 import { verifyChain } from '../services/audit-chain.js';
 import { writeAudit } from '../middleware/audit.js';
 import { adminOnly } from '../middleware/role.js';
+import { parsePagination } from '../services/query.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
@@ -24,16 +25,16 @@ router.get('/audit/verify-chain', adminOnly, async (req, res) => {
 /** 归档日志查询（复用主表字段，支持 traceId/模块筛选） */
 router.get('/audit/archives', adminOnly, async (req, res) => {
   try {
-    const { page = 1, pageSize = 30, module: mod = '', traceId = '' } = req.query;
+    const { pageSize, offset } = parsePagination(req.query, { defaultPageSize: 30 });
+    const { module: mod = '', traceId = '' } = req.query;
     const clauses = [], args = [];
     if (mod) { clauses.push('module = ?'); args.push(String(mod)); }
     if (traceId) { clauses.push('traceId = ?'); args.push(String(traceId)); }
     const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
-    const offset = (Number(page) - 1) * Number(pageSize);
     const [[{ total }]] = await poolOf(req).execute(`SELECT COUNT(*) total FROM operation_logs_archive ${where}`, args);
     const [rows] = await poolOf(req).execute(
       `SELECT * FROM operation_logs_archive ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`,
-      [...args, +pageSize, offset]
+      [...args, pageSize, offset]
     );
     res.json({ success: true, data: rows, total });
   } catch (e) { res.status(500).json({ success: false, message: '读取归档失败' }); }
@@ -67,7 +68,8 @@ router.post('/audit/archive', adminOnly, async (req, res) => {
 /** 增强查询：操作人 / 时间区间 / 模块 / 动作 组合筛选 */
 router.get('/audit/logs/enhanced', adminOnly, async (req, res) => {
   try {
-    const { page = 1, pageSize = 30, username = '', module: mod = '', action = '',
+    const { pageSize, offset } = parsePagination(req.query, { defaultPageSize: 30 });
+    const { username = '', module: mod = '', action = '',
       startDate = '', endDate = '', traceId = '', keyword = '' } = req.query;
     const clauses = [], args = [];
     if (username) { clauses.push('username LIKE ?'); args.push(`%${username}%`); }
@@ -81,11 +83,10 @@ router.get('/audit/logs/enhanced', adminOnly, async (req, res) => {
       args.push(`%${keyword}%`, `%${keyword}%`);
     }
     const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
-    const offset = (Number(page) - 1) * Number(pageSize);
     const [[{ total }]] = await poolOf(req).execute(`SELECT COUNT(*) total FROM operation_logs ${where}`, args);
     const [rows] = await poolOf(req).execute(
       `SELECT * FROM operation_logs ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`,
-      [...args, +pageSize, offset]
+      [...args, pageSize, offset]
     );
     res.json({ success: true, data: rows, total });
   } catch (e) { res.status(500).json({ success: false, message: '查询失败' }); }

@@ -312,7 +312,7 @@ router.post('/cron/preview', adminOnly, (req, res) => {
 
 router.get('/tasks', adminOnly, async (req, res) => {
   try {
-    const [rows] = await poolOf(req).execute('SELECT * FROM scheduled_tasks ORDER BY id');
+    const [rows] = await poolOf(req).execute('SELECT * FROM scheduled_tasks ORDER BY id DESC');
     res.json({ success: true, data: rows });
   } catch (e) { res.status(500).json({ success: false, message: '读取任务失败' }); }
 });
@@ -393,7 +393,7 @@ function ipInCidr(ip, cidr) {
 }
 router.get('/ip-whitelist', adminOnly, async (req, res) => {
   try {
-    const [rows] = await poolOf(req).execute('SELECT * FROM ip_whitelist ORDER BY id');
+    const [rows] = await poolOf(req).execute('SELECT * FROM ip_whitelist ORDER BY id DESC');
     res.json({ success: true, data: rows });
   } catch (e) { res.status(500).json({ success: false, message: '读取白名单失败' }); }
 });

@@ -3,39 +3,48 @@
  * 新项目接自己的后端时，在这里加函数即可；组件不直接写 axios。
  */
 import axios from 'axios';
+import {
+  createTokenStore, installAuthInterceptors, installFetchToken
+} from '@panweippc/admin-ui/utils';
+
+/**
+ * 全应用唯一的 axios 实例与 token 来源。
+ * - 组件只从这里取 api，不自建实例（旧 web/src/api.ts 已删除）
+ * - 401 由 admin-ui 统一处理：先尝试 refresh，失败则清 token 并跳登录
+ * - main.ts 复用这里的 tokenStore 做空闲登出，口径一致
+ */
+export const tokenStore = createTokenStore({ access: 'token', refresh: 'refreshToken' });
 
 export const api = axios.create({ baseURL: '/api', timeout: 30000 });
-
-// 请求拦截：自动带 token
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers = config.headers || {};
-    config.headers.Authorization = `Bearer ${token}`;
+installAuthInterceptors(api, {
+  store: tokenStore,
+  onUnauthorized: () => {
+    if (window.location.pathname !== '/login') window.location.href = '/login';
   }
+});
+// 写请求幂等键：登录/验证码/刷新有独立限流，跳过；其余 POST/PUT/PATCH/DELETE 每请求唯一
+// 放在 installAuthInterceptors 之后：token 头与 Idempotency-Key 头互不冲突
+const IDEMPOTENCY_SKIP_PATHS = new Set(['/login', '/captcha', '/refresh']);
+api.interceptors.request.use((config) => {
+  const method = (config.method || 'get').toLowerCase();
+  if (!['post', 'put', 'patch', 'delete'].includes(method)) return config;
+  const rawPath = String(config.url || '').split('?')[0];
+  const path = '/' + rawPath.replace(/^\/+/, '').replace(/^api\//, '');
+  if (IDEMPOTENCY_SKIP_PATHS.has(path)) return config;
+  config.headers = config.headers || ({} as typeof config.headers);
+  config.headers['Idempotency-Key'] = crypto.randomUUID();
   return config;
 });
+installFetchToken(tokenStore); // 原生 fetch('/api/...') 自动带 token
 
 // 全链路追踪：保存最近一个响应头中的 Trace ID，供日志页检索
 let lastTraceId = '';
 export const getLastTraceId = () => lastTraceId;
-
-// 响应拦截：401 清理并跳登录（starter 后端未实现 /api/refresh，故直接登出）
-api.interceptors.response.use(
-  (response) => {
-    const tid = response.headers?.['x-request-id'];
-    if (tid) lastTraceId = tid;
-    return response;
-  },
-  (error) => {
-    const status = error.response?.status;
-    if (status === 401 && window.location.pathname !== '/login') {
-      localStorage.clear();
-      window.location.href = '/login';
-    }
-    return Promise.reject(error);
-  }
-);
+api.interceptors.response.use((response) => {
+  const tid = response.headers?.['x-request-id'];
+  if (tid) lastTraceId = tid;
+  return response;
+});
 
 // ===== 认证 =====
 export const getCaptcha = async () => {
@@ -307,5 +316,48 @@ export const runSecurityChecks = (payload: { checks: string[]; level?: string })
     success: boolean;
     data?: { ranAt: string; level: string; summary: Record<string, string | number | boolean>; results: SecurityCheckResult[]; disclaimer: string };
   });
+
+// ===== 新增能力（快照回放 / 根因归因 / 归档 / 配置回滚 / 方言 / 异步导出）=====
+export const capabilitiesApi = {
+  // 6 高危操作快照
+  listSnapshots: (params?: Record<string, unknown>) => api.get('/cap/snapshots', { params }).then((r) => r.data),
+  getSnapshot: (id: string | number) => api.get(`/cap/snapshots/${id}`).then((r) => r.data),
+  replaySnapshot: (id: string | number) => api.get(`/cap/snapshots/${id}/replay`).then((r) => r.data),
+
+  // 7 根因归因（checkResults 传自检面板当前结果，让归因有真实自检信号）
+  diagnoseRootCause: (payload: { symptom: string; windowMinutes?: number; limit?: number; checkResults?: unknown[] }) =>
+    api.post('/cap/root-cause', payload).then((r) => r.data),
+
+  // 15 审计日志冷热分层
+  listArchives: () => api.get('/cap/archive').then((r) => r.data),
+  runArchive: (payload: { beforeDate?: string; dryRun?: boolean; purge?: boolean; table?: string }) =>
+    api.post('/cap/archive', payload).then((r) => r.data),
+  queryArchive: (params?: Record<string, unknown>) => api.get('/cap/archive/query', { params }).then((r) => r.data),
+
+  // 20 配置变更审计与回滚
+  configHistory: (params?: { key?: string; limit?: number }) => api.get('/cap/config-audit', { params }).then((r) => r.data),
+  rollbackConfigAudit: (auditId: number, operator?: string) =>
+    api.post('/cap/config-audit/rollback', { auditId, operator }).then((r) => r.data),
+
+  // 17 SQL 方言
+  dialects: () => api.get('/cap/dialects').then((r) => r.data),
+
+  // 23 异步导出任务中心
+  submitExport: (payload: { type: string; params?: Record<string, unknown> }) =>
+    api.post('/cap/exports', payload).then((r) => r.data),
+  listExports: (params?: { status?: string; limit?: number }) => api.get('/cap/exports', { params }).then((r) => r.data),
+  getExport: (id: string) => api.get(`/cap/exports/${id}`).then((r) => r.data),
+  cancelExport: (id: string) => api.post(`/cap/exports/${id}/cancel`).then((r) => r.data),
+  downloadExport: async (id: string, filename?: string) => {
+    const resp = await api.get(`/cap/exports/${id}/download`, { responseType: 'blob' });
+    const url = URL.createObjectURL(resp.data as Blob);
+    const a = document.createElement('a');
+    // 从 Content-Disposition 里取后端文件名作为兜底
+    const cd = String(resp.headers?.['content-disposition'] || '');
+    const name = filename || decodeURIComponent(cd.match(/filename\*?=(?:UTF-8'')?([^;]+)/i)?.[1]?.trim().replace(/^"|"$/g, '') || `export-${id}.csv`);
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  },
+};
 
 export default api;

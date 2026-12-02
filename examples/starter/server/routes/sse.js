@@ -1,19 +1,30 @@
 /**
  * SSE 实时推送路由（免轮询）
  *
- *   GET /api/sse/notifications?token=<JWT>  —— EventSource 专用（无法设 Authorization 头）
+ *   GET /api/sse/notifications?ticket=<票据> —— 推荐：一次性短时效票据（POST /api/sse/ticket 签发）
+ *   GET /api/sse/notifications?token=<JWT>  —— 兼容旧前端（无法设 Authorization 头）
  *   GET /api/sse/stats                       —— 连接统计（管理员，供监控）
  *
- * 注意：本路由在 server.js 中挂到 requireAuth **之前**，内部自行用 query token 鉴权。
+ * 注意：本路由在 server.js 中挂到 requireAuth **之前**，内部自行用 query 票据/token 鉴权。
  * 消息发送成功后由 messages.js 调 sseBus.broadcast('notification', ...) 推送。
  */
 import express from 'express';
 import { sseBus } from '../services/sse-bus.js';
+import { consumeTicket } from '../services/sse-ticket.js';
 
 const router = express.Router();
 
 function authFromQuery(verifyToken) {
   return (req, res, next) => {
+    // 优先使用一次性票据：短时效、用后即焚，不泄露长期 JWT
+    const ticket = String(req.query.ticket || '');
+    if (ticket) {
+      const used = consumeTicket(ticket);
+      if (!used) return res.status(401).json({ success: false, message: 'SSE 票据无效或已过期' });
+      req.user = { id: used.userId, username: used.username || used.userId };
+      return next();
+    }
+    // 回退：老前端仍用 query token，保持兼容
     const token = String(req.query.token || '');
     if (!token) return res.status(401).json({ success: false, message: '未登录' });
     try {

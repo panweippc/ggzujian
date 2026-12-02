@@ -45,6 +45,16 @@ runs:
       working-directory: ${{ inputs.working-directory }}/server
       run: node scripts/check-secrets.mjs
 
+    - name: 依赖安全审计（critical 阻断）
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}/server
+      run: node scripts/check-audit.mjs --level critical --omit dev
+
+    - name: Schema 基准可解析（dry-run，真实漂移需数据库）
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}/server
+      run: node scripts/check-schema-drift.mjs --dry-run
+
     - name: 冗余代码与等保自查（报告，不阻断）
       shell: bash
       working-directory: ${{ inputs.working-directory }}/server
@@ -69,6 +79,11 @@ runs:
         node scripts/check-ts-strict.mjs
         node scripts/check-api-contract.mjs
         node scripts/check-logs.mjs
+        node scripts/check-list-order.mjs
+        node scripts/check-ui-conventions.mjs
+        node scripts/check-state-backend.mjs
+        node scripts/check-error-codes.mjs
+        node scripts/check-new-capabilities.mjs
 
     - name: 多数据库方言静态门禁
       shell: bash

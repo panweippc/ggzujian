@@ -69,7 +69,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { PAGE_SIZE, formatDateTime, formatBytes } from '../utils/ui-defaults';
+import { ElMessage } from 'element-plus';
+import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
 import {
   getFiles, deleteFile, previewFile, downloadFile, getFileDriver, switchFileDriver,
@@ -79,7 +81,7 @@ const loading = ref(false);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = 30;
+const pageSize = PAGE_SIZE;
 const driver = ref('local');
 const driverOptions = ref<{ key: string; label: string; ready: boolean }[]>([]);
 const driverReady = computed(() => driverOptions.value.find((d) => d.key === driver.value)?.ready ?? true);
@@ -88,11 +90,8 @@ const uploadUrl = '/api/files/upload';
 const uploadHeaders = computed(() => ({ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }));
 const maxSizeText = '20 MB';
 
-const fmt = (v: any) => (v ? String(v).replace('T', ' ').slice(0, 19) : '—');
-const formatSize = (b: number) => {
-  if (!b) return '—';
-  return b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(2) + ' MB' : (b / 1024).toFixed(1) + ' KB';
-};
+const fmt = (v: any) => formatDateTime(v);
+const formatSize = (b: number) => (b ? formatBytes(b) : '—');
 
 async function loadDriver() {
   try {
@@ -142,7 +141,7 @@ async function download(row: any) {
 }
 async function remove(row: any) {
   try {
-    await ElMessageBox.confirm(`确认删除「${row.originalName}」？`, '提示', { type: 'warning' });
+    if (!(await confirmDelete(row.originalName))) return;
     const r = await deleteFile(row.objectKey);
     if (r.success) { ElMessage.success('已删除'); load(); }
     else ElMessage.error(r.message || '删除失败');

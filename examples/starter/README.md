@@ -210,7 +210,7 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 安全边界：仅管理员可调用；检测项 id 走固定白名单，脚本路径与参数不可由请求指定；`execFile` 直接启动 Node 子进程、不经过 shell，杜绝命令注入；每用户+IP 限频、全局单并发、单次超时（按检测项分级）、stderr 不回传；每次执行写操作审计。**生产环境默认关闭**，需显式设置 `SECURITY_UI_ENABLED=true` 才启用；`SECURITY_UI_TIMEOUT_MS` / `SECURITY_UI_RATE_MAX` / `SECURITY_UI_RATE_WINDOW_MS` 可调。页面结果与脚本自查一样，不构成等保测评结论。
 
-**15 项检测清单（页面可勾选执行，CI 自动跑）**
+**21 项检测清单（页面可勾选执行，CI 自动跑）**
 
 | # | 检测项 | 默认口径 |
 |---|---|---|
@@ -229,8 +229,14 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 | 13 | 未使用依赖扫描 | 静态缺依赖阻断，动态导入提示 |
 | 14 | TypeScript 严格度门禁 | 缺 tsconfig / 大量 any 提示 |
 | 15 | 前后端接口契约校验 | 前端调用路径无后端路由时提示 |
+| 16 | 日志与轮转门禁 | 绕过 `logs/` 直写阻断 |
+| 17 | 列表倒序门禁 | 数据列表正序且无理由阻断 |
+| 18 | UI 公共设置门禁 | 九项 UI 约定绕过告警 |
+| 19 | 错误码一致性 | 字符串码/非包络响应阻断，health 例外 |
+| 20 | 进程状态后端门禁 | 内存态标人工，多实例部署需注入共享后端 |
+| 21 | 新增能力一致性门禁 | 服务/路由/SQL/前端/菜单导览接线缺失阻断，环境项标人工 |
 
-全部脚本零依赖、支持 `--json` / `--strict`，已接入 GitHub Actions 与 Jenkins。前端页面从后端动态读取检测项列表，**新增检测只需在 `security-check.js` 白名单登记并接一行 CI 命令，无需改页面**。`npm run check:extended` 可一次跑齐后 12 项，`npm run check:all` 已包含。
+全部脚本零依赖、支持 `--json` / `--strict`，已接入 GitHub Actions 与 Jenkins。前端页面从后端动态读取检测项列表，**新增检测只需在 `security-check.js` 白名单登记并接一行 CI 命令，无需改页面**。`npm run check:extended` 可一次跑齐扩展项，`npm run check:all` 已包含。
 
 > 底座约定：新增功能优先接入自动化门禁与前端面板，能自动核验的不留人工步骤；确实需要环境/制度配合的项（如真实数据库恢复演练、等保测评）必须显式标注为"人工"，不得静默通过。
 
@@ -382,6 +388,25 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - **Filebeat → Elasticsearch → Kibana（可选，未内置）**：Filebeat 直接采集 `LOG_DIR/*.log`，JSON 解析后按 `level` / `traceId` / `msg` 建索引与 data view。底座只保证产出结构化日志，ES/Kibana 需按部署环境单独搭建，不在 starter 默认依赖里。
 - 自动化：`npm run check:logs` / 前端「安全自检」新增「日志与轮转门禁」/ GitHub Actions 与 Jenkins 门禁均已接入，会检出绕过 `logs/` 目录直写日志的新代码。
 
+**列表默认倒序（最新在顶部）**
+- 所有数据记录列表（用户/角色/部门/定时任务/IP 白名单/工作流/表单/报表/租户/套餐/订阅/ETL/API Key/检测规则等）查询统一 `ORDER BY id DESC`（或 `createdAt DESC`），打开页面第一条就是最新。
+- 业务排序保持正序并在门禁白名单登记理由：菜单/字典/基础数据按 `sort`、流程节点按执行顺序、按名称分组的筛选项。
+- 新增列表查询若写裸 `ORDER BY id` 且未登记理由，`npm run check:list-order` / 前端「列表倒序门禁」/ CI 会直接阻断。
+
+**UI 公共设置（九项一致性约定）**
+- 所有约定收口在 `web/src/utils/ui-defaults.ts`，新增页面/菜单直接引用，不再各自硬编码：
+  1. **分页大小**：`PAGE_SIZE=20`（档位 `PAGE_SIZES`），全局搜索取 100 / 首页取 1 属特例已在门禁白名单登记。
+  2. **时间格式**：`formatDateTime()` → `YYYY-MM-DD HH:mm:ss`，`formatDateOnly()` → `YYYY-MM-DD`。
+  3. **空态与错误文案**：`EMPTY_TEXT` / `LOADING_TEXT` / `ERROR_LOAD` / `CONFIRM_DELETE` 等常量。
+  4. **状态枚举与颜色**：`statusTag(status)` 统一映射到 Element Plus tag type，中英文枚举均已覆盖。
+  5. **ID 列与操作列**：`ID_COLUMN`（宽 80 居中）/ `ACTION_COLUMN`（宽 220 固定右侧），操作顺序查看→编辑→其他→删除。
+  6. **数字与金额**：`formatAmount()`（¥ + 千分位 + 2 位小数）/ `formatNumber()` / `formatBytes()`。
+  7. **表单校验时机**：输入框 `RULE_TRIGGER_INPUT=blur`、下拉/单选 `RULE_TRIGGER_SELECT=change`。
+  8. **导出文件名**：`buildExportFilename(name)` 原样保留中文名 + 追加时间戳（如 `审计日志_20261201_163500.xlsx`），**不做去中文/ transliterate**。
+  9. **后端响应码**：`middleware/response-shape.js` 一处挂载，所有 `{ success }` 响应自动补 `code`（成功 0 / 失败取 HTTP 码），统一 404 与错误处理。
+- 自动化：`npm run check:ui-conventions` / 前端「安全自检」新增「UI 公共设置门禁」/ GitHub Actions 与 Jenkins 均已接入；新增代码若硬编码 pageSize、裸写 `toLocaleString`、状态色三元、手写导出时间戳，或漏挂响应码中间件，会被告警或阻断。
+- 注意：第 8 项按用户约定保留中文文件名（早期方案曾提议转写为英文名，已废弃）。
+
 **统一文件服务**（`server/routes/files.js`）
 - 接口：`POST /files/upload`、`GET /files`、`GET /files/:key/preview`、`GET /files/:key/download`、`DELETE /files/:key`
 - 扩展名白名单 + 20MB 大小限制（`FILE_MAX_SIZE` 可调）；元数据入 `file_objects` 表
@@ -392,5 +417,27 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - 站内信已实现（写 notifications 表）；其余三通道：填了对应 `.env` 走真实服务，没填走**控制台适配器**（消息写入 `logs/message-center.log`，不丢）
 - 启用真实通道只需在 `.env` 配：`SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS`、`SMS_API_URL/SMS_API_KEY/SMS_SIGN`、`WECHAT_WEBHOOK`，无需改代码
 - 消息通道页可查看各通道就绪状态、发送测试消息、查发送日志
+
+**统一认证与开放能力（新增）**
+- **刷新令牌**：`POST /api/refresh`（公开）用 `refreshToken` 换新 access token，绑定 `tokenVersion` + 密码摘要，改密/踢下线后自动失效。密钥 `REFRESH_SECRET` 独立于 JWT，**生产必须配置否则拒绝启动**。登录响应 `data.refreshToken` 下发，前端 admin-ui 401 拦截器自动调用。
+- **开放平台 API Key**：`middleware/api-key-auth.js` 支持 `X-API-Key + X-API-Secret`（HMAC + 时间戳防重放）与 Bearer 两种凭证，`requireScope('read')` 做范围校验。示例接口 `GET /api/open/ping`（在全局 JWT 鉴权之前，仅 API Key 可访问）。密钥生成仍在本页 `platform.js`，库里只存 `secretHash`。
+- **SSE 短时效票据**：`POST /api/sse/ticket`（需登录）签发 60 秒一次性票据，`GET /api/sse/notifications?ticket=xxx` 消费后立即失效，避免长期 JWT 走 URL 进访问日志；原 `token=` 路径保留兼容。
+- **进程状态后端**：`services/state-backend.js` 把登录锁定/限流/幂等状态收口为可插拔接口，默认内存（单实例等价旧行为）。多实例部署需注入 Redis 等适配器并设 `STATE_BACKEND=redis`，`npm run check:state-backend` 会显式标人工提醒。
+- **多数据库迁移**：`scripts/migrate.mjs` 按 `DB_DRIVER` 分发 MySQL / PostgreSQL；PG 走 `pg` + `sql/dialect/postgres.sql`，缺依赖或方言 SQL 明确报错，不再静默用 MySQL 脚本跑 PG。
+- **可观测告警**：`monitoring/alerts.yml`（基于真实 `gateway_*` / `process_*` 指标），`prometheus.yml` 已接 `rule_files` 与 Alertmanager 地址。Alertmanager / node_exporter 需单独部署，见 `monitoring/README.md`（环境项，人工确认）。
+
+**新增能力批次二（快照 / 归因 / 归档 / 导出，11 项）**
+- **操作快照回放**：`services/audit-snapshot.js` 在 DELETE / 回滚 / 密钥与权限变更等高危请求结束时自动落上下文快照（敏感字段递归打码），`/api/cap/snapshots` 列表、`/:id/replay` 回放某资源的操作链。表 `audit_snapshots` 已进迁移合集。
+- **根因归因**：`POST /api/cap/root-cause` 聚合日志错误码、自检结果（前端把面板当前值传入）、配置变更与症状关键词，规则引擎给 `causes`（类型/置信度/证据/建议）；可选注入 LLM 适配器追加解读，失败自动忽略。AI 运维页新增「根因归因」与「趋势」两个标签。
+- **审计日志冷热分层**：`services/audit-archive.js` 归档为 `audit-YYYYMM.json.gz` + `.manifest.json`（含 sha256），`dryRun` 默认 true、`purge` 默认 false，只有归档成功落盘才删主表。归档记录表 `audit_archive_runs`。
+- **接口文档**：`ApiDocsView` 从静态清单改为读真实 `/api/api-docs.json`，可展 schema、看 bearerAuth 要求与 200/401 响应模型。
+- **SQL 方言落地**：`services/dialect-ddl.js` 被 `migrate.mjs` PG 分支消费，MySQL DDL 转 PG DDL 后再执行，不再静默混跑；MySQL 幂等补列段转 TODO 注释待人工转写。
+- **引导页配置化**：`OnboardingView` 从 `getConfigs('onboarding')` 读步骤，失败回退内置 4 步。
+- **自检报告导出**：安全自检页支持 Markdown / HTML 报告下载、最近 10 次快照保存、与上次对比「新增问题/已修复」。
+- **配置变更回滚**：`POST /api/cap/config-audit/rollback` 依据 `config_audit` 表把旧值写回 `runtime-config`，空旧值拒绝回滚，回滚本身也留痕；配置中心新增「变更审计与回滚」标签。
+- **审计链看板**：`/audit-chain` 三标签——哈希链校验、操作快照回放、归档管理。
+- **趋势面板**：AI 运维页每 10 秒采样缓存键数与熔断数（原生 SVG 折线，零依赖），保留最近 60 点。
+- **异步导出中心**：`/export-center` 提交任务 → `POST /api/cap/exports`，任务落本地 JSON、结果写 CSV，worker 每 5 秒轮询，支持下载/取消/过期清理；`type` 与排序字段走白名单。
+- 门禁：`npm run check:new-capabilities` 校验服务/路由/SQL/前端/菜单导览接线，PG 真机迁移与 Alertmanager 部署显式标人工。
 
 > 更详细的逐步骤讲解、原理和常见坑，见 [../../docs/新项目接入指南.md](../../docs/新项目接入指南.md)。

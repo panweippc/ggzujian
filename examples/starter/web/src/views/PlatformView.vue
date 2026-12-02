@@ -17,7 +17,7 @@
               <span class="chart-value">{{ row[reportData.columns[1]] }}</span>
             </div>
           </div>
-          <el-empty v-else description="暂无数据" :image-size="60" />
+          <el-empty v-else :description="EMPTY_TEXT" :image-size="60" />
         </el-dialog>
       </el-tab-pane>
 
@@ -98,6 +98,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { EMPTY_TEXT } from '../utils/ui-defaults';
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { platformApi } from '../services/api';

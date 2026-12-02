@@ -9,7 +9,7 @@
 
     <div class="table-container">
       <el-table :data="users" style="width: 100%" class="data-table" v-loading="userLoading">
-        <el-table-column prop="id" label="编号" width="80" />
+        <el-table-column prop="id" label="编号" :width="ID_COLUMN.width" align="center" />
         <el-table-column prop="name" label="姓名" width="120" />
         <el-table-column prop="department" label="部门" width="120" />
         <el-table-column prop="position" label="职位" width="120" />
@@ -23,17 +23,17 @@
         <el-table-column prop="email" label="邮箱" min-width="160" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.status === '在职' ? 'success' : 'danger'">
+            <el-tag :type="statusTag(row.status)">
               {{ row.status || '在职' }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="180">
           <template #default="{ row }">
-            {{ row.createdAt ? new Date(row.createdAt).toLocaleString() : '-' }}
+            {{ formatDateTime(row.createdAt) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" :width="ACTION_COLUMN.width" fixed="right" align="center">
           <template #default="{ row }">
             <el-button size="small" @click="editUser(row)" class="edit-btn">编辑</el-button>
             <el-button size="small" @click="resetPassword(row)" class="reset-pwd-btn">重置密码</el-button>
@@ -174,6 +174,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { formatDateTime, statusTag, ID_COLUMN, ACTION_COLUMN } from '../utils/ui-defaults';
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 

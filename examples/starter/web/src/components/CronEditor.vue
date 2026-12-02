@@ -1,8 +1,10 @@
 <script setup lang="ts">
+
 /**
  * Cron 可视化编辑器 —— 业务人员不用写 cron 表达式
  * 快捷预设 + 5 段字段选择 + 人类可读描述 + 下次执行时间预览（调后端 /api/cron/preview）
  */
+import { formatDateTime } from '../utils/ui-defaults';
 import { ref, watch, onMounted } from 'vue';
 import axios from 'axios';
 
@@ -46,7 +48,7 @@ async function preview() {
     const r = await axios.post('/api/cron/preview', { cron: expr.value });
     desc.value = r.data.data?.text || '';
     const n = r.data.data?.nextRunAt;
-    nextRun.value = n ? new Date(n).toLocaleString('zh-CN') : '请手动确认';
+    nextRun.value = n ? formatDateTime(n) : '请手动确认';
   } catch (e: any) {
     desc.value = '';
     nextRun.value = '';

@@ -117,6 +117,32 @@ export const CHECKS = Object.freeze([
     description: 'console 接管/目录级轮转/配置位/超期归档/绕过 logs 目录写入',
     script: 'check-logs.mjs', args: ['--json'], result: '静态+运行时巡检，活跃日志超限仅告警', timeout: 30000,
   },
+  {
+    id: 'list-order', name: '列表倒序门禁',
+    description: '数据记录列表最新在上；业务排序（菜单/字典/流程节点）须显式登记',
+    script: 'check-list-order.mjs', args: ['--json'], result: '静态 SQL 分析，正序且无理由即阻断', timeout: 30000,
+  },
+  {
+    id: 'state-backend',
+    name: '进程状态后端门禁',
+    description: '登录锁定/限流/幂等是否依赖进程内存，多实例部署风险',
+    script: 'check-state-backend.mjs', args: ['--json'], result: '默认内存态标 manual（单实例可接受），共享后端需人工注入', timeout: 30000,
+  },
+  {
+    id: 'new-capabilities', name: '新增能力一致性门禁',
+    description: '快照回放/根因归因/归档/接口文档/方言/引导/自检报告/配置回滚/审计链/趋势/导出中心的接线完整性',
+    script: 'check-new-capabilities.mjs', args: ['--json'], result: '服务/路由/SQL/前端/菜单导览缺失即阻断，环境项标 manual', timeout: 30000,
+  },
+  {
+    id: 'ui-conventions', name: 'UI 公共设置门禁',
+    description: '分页/时间/空态/状态色/列规范/金额/校验/导出文件名/响应码九项一致性',
+    script: 'check-ui-conventions.mjs', args: ['--json'], result: '静态扫描，绕过公共约定即告警', timeout: 30000,
+  },
+  {
+    id: 'error-codes', name: '错误码一致性门禁',
+    description: '数字错误码字典与响应归一化；检出路由手写字符串码和非包络响应（SSE/health/上传流/静态资源已登记例外）',
+    script: 'check-error-codes.mjs', args: ['--json'], result: '静态扫描，字典缺失阻断，字符串码与非包络响应告警', timeout: 30000,
+  },
 ]);
 const BY_ID = new Map(CHECKS.map((c) => [c.id, c]));
 export const CHECK_IDS = [...BY_ID.keys()];

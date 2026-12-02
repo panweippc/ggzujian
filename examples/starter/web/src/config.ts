@@ -33,6 +33,8 @@ export const LOGIN_MODULES = [
   { name: 'AI 运维', bg: 'rgba(8,145,178,.15)', icon: ICON('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01M9 17h6"/>', '#0891b2') },
   { name: '低代码搭建', bg: 'rgba(219,39,119,.14)', icon: ICON('<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M16 13v8M12 17h8"/>', '#db2777') },
   { name: '安全自检', bg: 'rgba(100,116,139,.15)', icon: ICON('<path d="M12 3l8 3v6c0 4.4-3.2 7.9-8 9-4.8-1.1-8-4.6-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', '#475569') },
+  { name: '审计链看板', bg: 'rgba(20,184,166,.15)', icon: ICON('<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/><path d="M18 15v-2"/>', '#0d9488') },
+  { name: '导出任务中心', bg: 'rgba(249,115,22,.15)', icon: ICON('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>', '#ea580c') },
 ];
 
 // ============ 登录页每日寄语（按年内天数取模轮播）============
@@ -73,6 +75,8 @@ export const SIDE_MENUS = [
   { id: 17, name: 'AI 运维', path: '/ai-ops', icon: 'monitor' },
   { id: 18, name: '低代码搭建', path: '/low-code', icon: 'palette' },
   { id: 19, name: '安全自检', path: '/security-check', icon: 'key' },
+  { id: 20, name: '审计链看板', path: '/audit-chain', icon: 'clipboard' },
+  { id: 21, name: '导出任务中心', path: '/export-center', icon: 'folder' },
 ];
 
 // ============ 系统管理 - Tab 配置 ============

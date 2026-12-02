@@ -83,13 +83,12 @@ import { computed, ref } from 'vue';
 import PasswordStrength from '../components/PasswordStrength.vue';
 import TotpSetup from '../components/TotpSetup.vue';
 import SecurityAdmin from '../components/SecurityAdmin.vue';
+import { useUserStore } from '../stores/user';
 
+const userStore = useUserStore();
 const testPwd = ref('');
-const username = computed(() => localStorage.getItem('username') || '');
-const isAdmin = computed(() => {
-  const role = (localStorage.getItem('role') || '').toLowerCase();
-  return role === 'admin' || localStorage.getItem('username') === 'admin';
-});
+const username = computed(() => userStore.username);
+const isAdmin = computed(() => userStore.isAdmin);
 </script>
 
 <style scoped>

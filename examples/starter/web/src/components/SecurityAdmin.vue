@@ -44,6 +44,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { confirmAction, confirmDelete } from '../composables/useConfirm';
 import { getSessions, kickSession, getIpWhitelist, addIpWhitelist, deleteIpWhitelist } from '../services/api';
 
 const tab = ref('sessions');
@@ -56,7 +57,7 @@ const newRemark = ref('');
 async function loadSessions() { loading.value = true; try { sessions.value = (await getSessions()).data || []; } catch {} finally { loading.value = false; } }
 async function loadIps() { loading.value = true; try { ips.value = (await getIpWhitelist()).data || []; } catch {} finally { loading.value = false; } }
 async function kick(row: any) {
-  try { await ElMessageBox.confirm(`确定强制下线 ${row.username}？其所有会话将失效。`, '提示', { type: 'warning' }); await kickSession(row.id); ElMessage.success('已强制下线'); loadSessions(); } catch {}
+  try { if (!(await confirmAction(`确定强制下线 ${row.username}？其所有会话将失效。`, '强制下线'))) return; await kickSession(row.id); ElMessage.success('已强制下线'); loadSessions(); } catch {}
 }
 async function addIp() {
   if (!newIp.value.trim()) return ElMessage.error('请输入 IP');
@@ -64,7 +65,7 @@ async function addIp() {
   catch (e: any) { ElMessage.error(e?.response?.data?.message || '添加失败'); }
 }
 async function removeIp(row: any) {
-  try { await ElMessageBox.confirm(`删除白名单 ${row.ip}？`, '提示', { type: 'warning' }); await deleteIpWhitelist(row.id); ElMessage.success('已删除'); loadIps(); } catch {}
+  try { if (!(await confirmDelete(`白名单 ${row.ip}`))) return; await deleteIpWhitelist(row.id); ElMessage.success('已删除'); loadIps(); } catch {}
 }
 onMounted(() => { loadSessions(); loadIps(); });
 </script>

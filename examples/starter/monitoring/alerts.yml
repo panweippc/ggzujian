@@ -1,0 +1,84 @@
+# starter 告警规则
+# 业务指标来源：server/routes/gateway-ext.js 的 GET /metrics（gateway_* / process_* / os_*）
+# node_* 指标来自 node_exporter，需单独部署并在 prometheus.yml 配置抓取
+groups:
+  - name: starter-api
+    rules:
+      - alert: ApiHighErrorRate
+        expr: |
+          sum(gateway_endpoint_errors{path=~"/api/.*"})
+            / clamp_min(sum(gateway_endpoint_requests{path=~"/api/.*"}), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API 错误率过高"
+          description: "滚动采样窗口内 /api 错误占比 {{ $value | humanizePercentage }}，已持续 5 分钟。指标 gateway_endpoint_errors / gateway_endpoint_requests 为 gauge 快照，统计 HTTP>=400（含 4xx/5xx）。"
+
+      - alert: ApiP95LatencyHigh
+        expr: |
+          max by (path) (gateway_endpoint_max_ms{path=~"/api/.*"}) > 2000
+          or
+          max by (path) (gateway_endpoint_avg_ms{path=~"/api/.*"}) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API P95 延迟过高"
+          description: "项目 /metrics 未暴露直方图分位数，以 max/avg 近似 P95：{{ $labels.path }} 当前 {{ $value | humanize }}ms，已持续 5 分钟。"
+
+      - alert: LoginFailureSpike
+        expr: |
+          sum(gateway_endpoint_errors{path=~"POST /api/login.*"}) > 20
+          or
+          sum(gateway_endpoint_errors{path=~"POST /api/login.*"})
+            > 2 * clamp_min(sum(gateway_endpoint_errors{path=~"POST /api/login.*"} offset 1h), 1)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "登录失败突增（疑似暴力破解）"
+          description: "登录接口错误（401 失败 / 429 限流，计在 gateway_endpoint_errors）较阈值或 1 小时前翻倍，当前 {{ $value | humanize }}，请检查来源 IP 与账号锁定情况。"
+
+      - alert: ProcessMemoryHigh
+        expr: process_mem_rss_bytes > 536870912
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "进程内存占用过高"
+          description: "starter 实例 {{ $labels.instance }} RSS 超过 512MiB，当前 {{ $value | humanize1024 }}B，持续 10 分钟。"
+
+  # 备份超过 25 小时未成功：项目 /metrics 当前未暴露备份成功时间指标。
+  # 不编造指标名；须先在 server/routes/gateway-ext.js 暴露
+  # starter_last_backup_success_timestamp_seconds（Unix 秒）后才可启用下面规则。
+  # - alert: BackupOverdue
+  #   expr: time() - starter_last_backup_success_timestamp_seconds > 25 * 3600
+  #   for: 10m
+  #   labels:
+  #     severity: warning
+  #   annotations:
+  #     summary: "备份超过 25 小时未成功"
+  #     description: "最近一次成功备份距今 {{ $value | humanizeDuration }}，请检查备份定时任务。"
+
+  - name: starter-node
+    rules:
+      - alert: NodeFilesystemSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+            / clamp_min(node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}, 1)) < 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "磁盘剩余空间不足"
+          description: "{{ $labels.instance }} 挂载点 {{ $labels.mountpoint }} 可用空间低于 10%，剩余 {{ $value | humanizePercentage }}，持续 10 分钟。"
+
+      - alert: NodeMemoryLow
+        expr: (node_memory_MemAvailable_bytes / clamp_min(node_memory_MemTotal_bytes, 1)) < 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "主机可用内存不足"
+          description: "{{ $labels.instance }} 可用内存低于 10%，当前 {{ $value | humanizePercentage }}，持续 10 分钟。"

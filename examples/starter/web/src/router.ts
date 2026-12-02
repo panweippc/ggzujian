@@ -25,6 +25,8 @@ import PlatformView from './views/PlatformView.vue';
 import AIOpsView from './views/AIOpsView.vue';
 import LowCodeView from './views/LowCodeView.vue';
 import SecurityCheckView from './views/SecurityCheckView.vue';
+import AuditChainView from './views/AuditChainView.vue';
+import ExportCenterView from './views/ExportCenterView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -59,6 +61,8 @@ const router = createRouter({
         { path: 'ai-ops', name: 'aiOps', component: AIOpsView, meta: { title: 'AI 运维' } },
         { path: 'low-code', name: 'lowCode', component: LowCodeView, meta: { title: '低代码搭建' } },
         { path: 'security-check', name: 'securityCheck', component: SecurityCheckView, meta: { title: '安全自检' } },
+        { path: 'audit-chain', name: 'auditChain', component: AuditChainView, meta: { title: '审计链看板' } },
+        { path: 'export-center', name: 'exportCenter', component: ExportCenterView, meta: { title: '导出任务中心' } },
       ]
     }
   ]

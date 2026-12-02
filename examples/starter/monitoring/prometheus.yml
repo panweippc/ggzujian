@@ -4,6 +4,17 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# 告警规则（业务指标 + node_exporter 指标）
+rule_files:
+  - alerts.yml
+
+# Alertmanager 需单独部署（人工/环境项，不在本项目 compose 中）。
+# 未部署时规则照常评估，只是无法发送通知；部署后把服务名/IP 改成实际地址。
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
 scrape_configs:
   - job_name: 'starter-server'
     metrics_path: '/metrics'
@@ -11,3 +22,8 @@ scrape_configs:
       - targets: ['app:3011']
         labels:
           service: 'starter'
+
+  # node_* 指标（磁盘/内存告警依赖）需单独部署 node_exporter 后取消注释
+  # - job_name: 'node_exporter'
+  #   static_configs:
+  #     - targets: ['node-exporter:9100']

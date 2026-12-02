@@ -21,11 +21,17 @@ function signPayload({ docHash, signer, sealId, signedAt }) {
 }
 
 export function createSignatureService(secret) {
-  // 安全：签章密钥独立于 JWT 密钥；未配置 SIGN_SECRET 时兼容回退 JWT_SECRET 并在生产告警。
-  const key = secret || process.env.SIGN_SECRET || process.env.JWT_SECRET || 'dev-only-signing-secret';
-  if (!secret && !process.env.SIGN_SECRET && process.env.NODE_ENV === 'production') {
-    console.warn('[signature] 未配置 SIGN_SECRET，已回退使用 JWT_SECRET；生产环境请独立配置签章密钥。');
+  // 安全：签章密钥必须独立于 JWT 密钥。
+  // 开发环境未配 SIGN_SECRET 时允许回退 JWT_SECRET；生产环境缺独立密钥直接拒绝启动，
+  // 杜绝用内置默认值签出「看似有效」的签章。
+  const explicit = secret || process.env.SIGN_SECRET;
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!explicit && isProd) {
+    throw new Error('生产环境必须独立配置 SIGN_SECRET，禁止回退 JWT_SECRET 或使用内置默认值');
   }
+  const key = explicit || process.env.JWT_SECRET;
+  if (!key) throw new Error('签章密钥缺失：请配置 SIGN_SECRET（开发环境可用 JWT_SECRET 回退）');
+  if (!explicit) console.warn('[signature] 未配置 SIGN_SECRET，开发环境回退使用 JWT_SECRET；生产环境将拒绝启动。');
 
   /** 生成签章记录（不含 id/status，由路由层落库） */
   function sign({ docContent, signer, signerName = '', sealId = 'default', signedAt = new Date().toISOString() }) {

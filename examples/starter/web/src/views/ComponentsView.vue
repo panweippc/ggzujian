@@ -132,6 +132,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { formatAmount } from '../utils/ui-defaults';
 import { ref, reactive, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import { CrudPanel, AdvancedTable, SmartForm } from '@panweippc/admin-ui/components';
@@ -236,7 +238,7 @@ const advancedTableConfig: AdvancedTableConfig = {
     { prop: 'id', label: 'ID', width: 70, sortable: true },
     { prop: 'name', label: '名称', minWidth: 140, sortable: true },
     { prop: 'dept', label: '部门', width: 130 },
-    { prop: 'amount', label: '金额', width: 110, sortable: true, formatter: (v) => `¥${Number(v || 0).toFixed(2)}` },
+    { prop: 'amount', label: '金额', width: 110, sortable: true, formatter: (v) => formatAmount(v) },
     { prop: 'status', label: '状态', width: 110 },
   ],
   list: async () => [

@@ -49,16 +49,18 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { useNotificationStore } from '../stores/notifications';
 import type { NotificationItem } from '../services/api';
+import { PAGE_SIZE, formatDateTime } from '../utils/ui-defaults';
 
 const router = useRouter();
 const ns = useNotificationStore();
 
 const currentPage = ref(1);
-const pageSize = 20;
+const pageSize = PAGE_SIZE;
 const activeTab = ref('all');
 const total = computed(() => activeTab.value === 'unread' ? ns.unreadCount : ns.list.length);
 const filteredList = computed(() => {
@@ -77,8 +79,8 @@ function formatTime(dateStr: string) {
   if (diff < 60_000) return '刚刚';
   if (diff < 3_600_000) return Math.floor(diff / 60_000) + '分钟前';
   if (diff < 86_400_000) return Math.floor(diff / 3_600_000) + '小时前';
-  if (diff < 172_800_000) return '昨天 ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-  return d.toLocaleDateString('zh-CN') + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  if (diff < 172_800_000) return '昨天 ' + formatDateTime(d).slice(11, 16);
+  return formatDateTime(d).slice(0, 16);
 }
 
 async function refresh() { await ns.load(); }
@@ -94,9 +96,7 @@ async function handleItemClick(item: NotificationItem) {
 
 async function deleteNotif(item: NotificationItem) {
   try {
-    await ElMessageBox.confirm('确定要删除这条消息吗？', '删除消息', {
-      confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning'
-    });
+    if (!(await confirmDelete(item.title || '这条消息', '删除消息'))) return;
     await ns.remove(item.id);
   } catch { /* 取消 */ }
 }

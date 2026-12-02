@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { convertScript, generateDialectSql } from '../scripts/generate-dialect-ddl.mjs';
 import { getDialect, PG_DRIVERS, UPSERT_KEYS, upsertKeysFor } from '../services/dialects.js';
 import { transformSql } from '../services/pg-compat.js';
+import { generateDdl, supportedDrivers } from '../services/dialect-ddl.js';
 
 describe('方言注册表', () => {
   it('四种 PG 系驱动各有独立方言', () => {
@@ -61,5 +62,67 @@ describe('运行时改写与 DDL 标识符一致', () => {
     const r = transformSql('INSERT INTO app_configs (configKey, configValue, env) VALUES (?,?,?) ON DUPLICATE KEY UPDATE configValue=VALUES(configValue)', []);
     expect(r.text).toContain('ON CONFLICT (configkey, env)');
     expect(r.text).toContain('configvalue=EXCLUDED.configvalue');
+  });
+});
+
+describe('dialect-ddl.generateDdl', () => {
+  it('mysql → postgres：自增/时间/布尔/JSON 类型转换与反引号改写', () => {
+    const ddl = generateDdl({
+      driver: 'postgres',
+      schema: 'CREATE TABLE `t` (\n'
+        + '  `id` INT AUTO_INCREMENT PRIMARY KEY,\n'
+        + '  `name` VARCHAR(20) NOT NULL,\n'
+        + '  `created` DATETIME,\n'
+        + '  `flag` TINYINT(1),\n'
+        + '  `data` JSON,\n'
+        + '  INDEX idx_name (name)\n'
+        + ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;',
+    });
+    expect(ddl).toContain('"id" SERIAL PRIMARY KEY');
+    expect(ddl).toContain('"created" TIMESTAMP');
+    expect(ddl).toContain('"flag" BOOLEAN');
+    expect(ddl).toContain('"data" JSONB');
+    expect(ddl).toContain('CREATE INDEX idx_name ON "t" (name);');
+    expect(ddl).not.toMatch(/AUTO_INCREMENT|ENGINE=|CHARSET=|`/);
+  });
+
+  it('postgres → mysql：SERIAL/TIMESTAMP/BOOLEAN 回落且双引号改为反引号', () => {
+    const ddl = generateDdl({
+      driver: 'mysql',
+      schema: 'CREATE TABLE "t" (\n'
+        + '  "id" SERIAL PRIMARY KEY,\n'
+        + '  "created" TIMESTAMP,\n'
+        + '  "flag" BOOLEAN,\n'
+        + '  "data" JSONB\n'
+        + ');',
+    });
+    expect(ddl).toContain('`id` INT AUTO_INCREMENT PRIMARY KEY');
+    expect(ddl).toContain('`created` DATETIME');
+    expect(ddl).toContain('`flag` TINYINT(1)');
+    expect(ddl).toContain('`data` JSON');
+    expect(ddl).not.toMatch(/"/);
+  });
+
+  it('支持 { tables } 表定义对象与 supportedDrivers()', () => {
+    expect(supportedDrivers()).toEqual(['mysql', 'postgres']);
+    const ddl = generateDdl({
+      driver: 'postgres',
+      schema: {
+        tables: [{
+          name: 't',
+          columns: [
+            { name: 'id', type: 'BIGINT', autoIncrement: true, primaryKey: true },
+            { name: 'created', type: 'DATETIME' },
+          ],
+        }],
+      },
+    });
+    expect(ddl).toContain('BIGSERIAL PRIMARY KEY');
+    expect(ddl).toContain('"created" TIMESTAMP');
+  });
+
+  it('非法 driver 明确报错，不静默降级', () => {
+    expect(() => generateDdl({ driver: 'oracle', schema: 'SELECT 1' })).toThrow(/不支持的方言/);
+    expect(() => generateDdl({ driver: '', schema: 'SELECT 1' })).toThrow(/不支持的方言/);
   });
 });

@@ -206,7 +206,7 @@ router.get('/ai/inspect', async (req, res) => {
   } catch { err(res, 500, '巡检失败'); }
 });
 router.get('/ai/inspect/rules', async (req, res) => {
-  try { const [rows] = await poolOf(req).execute('SELECT * FROM ai_inspect_rules ORDER BY id'); ok(res, rows.map((r) => ({ ...r, config: jsonParse(r.config, {}) }))); }
+  try { const [rows] = await poolOf(req).execute('SELECT * FROM ai_inspect_rules ORDER BY id DESC'); ok(res, rows.map((r) => ({ ...r, config: jsonParse(r.config, {}) }))); }
   catch { err(res, 500, '读取规则失败'); }
 });
 

@@ -14,25 +14,57 @@
 
     <div class="cv-body">
       <div class="tip-bar">配置随代码与数据库走；修改后立即对后端逻辑生效（如 IP 白名单开关）。每次变更自动存版本快照，可一键回滚。当前环境：<b>{{ env }}</b></div>
-      <el-table :data="configs" v-loading="loading" size="small" border style="width:100%">
-        <el-table-column prop="configKey" label="配置键" width="230" />
-        <el-table-column prop="configValue" label="配置值" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="category" label="分类" width="110">
-          <template #default="{ row }"><el-tag size="small" :type="row.category === 'security' ? 'danger' : 'primary'">{{ row.category }}</el-tag></template>
-        </el-table-column>
-        <el-table-column prop="version" label="版本" width="80">
-          <template #default="{ row }"><el-tag size="small" effect="plain">v{{ row.version || 1 }}</el-tag></template>
-        </el-table-column>
-        <el-table-column prop="description" label="说明" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="updatedBy" label="修改人" width="100" />
-        <el-table-column label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
-            <el-button link type="primary" size="small" @click="showHistory(row)">历史/回滚</el-button>
-            <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <el-tabs v-model="activeTab" type="border-card" @tab-change="onTabChange">
+        <el-tab-pane label="配置管理" name="config">
+          <el-table :data="configs" v-loading="loading" size="small" border style="width:100%">
+            <el-table-column prop="configKey" label="配置键" width="230" />
+            <el-table-column prop="configValue" label="配置值" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="category" label="分类" width="110">
+              <template #default="{ row }"><el-tag size="small" :type="row.category === 'security' ? 'danger' : 'primary'">{{ row.category }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="version" label="版本" width="80">
+              <template #default="{ row }"><el-tag size="small" effect="plain">v{{ row.version || 1 }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="description" label="说明" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="updatedBy" label="修改人" width="100" />
+            <el-table-column label="操作" width="220" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
+                <el-button link type="primary" size="small" @click="showHistory(row)">历史/回滚</el-button>
+                <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane label="变更审计与回滚" name="audit">
+          <div class="filter-bar">
+            <el-input v-model="auditKey" size="small" placeholder="按配置键筛选" clearable style="width:220px" />
+            <el-button size="small" type="primary" @click="loadAuditHistory">查询</el-button>
+            <el-button size="small" @click="auditKey = ''; loadAuditHistory()">重置</el-button>
+            <span class="muted">显示最近 50 条变更记录</span>
+          </div>
+          <el-table :data="auditHistory" v-loading="auditLoading" size="small" border style="width:100%">
+            <el-table-column prop="id" label="ID" width="80" />
+            <el-table-column prop="key" label="配置键" width="200" show-overflow-tooltip />
+            <el-table-column label="旧值" min-width="160" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.oldValue == null ? '（空）' : row.oldValue }}</template>
+            </el-table-column>
+            <el-table-column label="新值" min-width="160" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.newValue == null ? '（空）' : row.newValue }}</template>
+            </el-table-column>
+            <el-table-column prop="operator" label="操作人" width="110" />
+            <el-table-column prop="createdAt" label="时间" width="170">
+              <template #default="{ row }">{{ row.createdAt?.replace('T', ' ').slice(0, 19) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" :disabled="row.oldValue == null || row.oldValue === ''" @click="doAuditRollback(row)">回滚</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑配置' : '新增配置'" width="500px" destroy-on-close>
@@ -76,9 +108,10 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { confirmAction, confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
-import { getConfigs, saveConfig, createConfig, deleteConfig, getConfigHistory, rollbackConfig } from '../services/api';
+import { getConfigs, saveConfig, createConfig, deleteConfig, getConfigHistory, rollbackConfig, capabilitiesApi } from '../services/api';
 
 const loading = ref(false);
 const configs = ref<any[]>([]);
@@ -92,6 +125,37 @@ const historyLoading = ref(false);
 const history = ref<any[]>([]);
 const historyKey = ref('');
 const currentVersion = ref(0);
+
+const activeTab = ref('config');
+const auditKey = ref('');
+const auditHistory = ref<any[]>([]);
+const auditLoading = ref(false);
+const currentUsername = localStorage.getItem('username') || '';
+
+async function loadAuditHistory() {
+  auditLoading.value = true;
+  try {
+    const res = await capabilitiesApi.configHistory({ key: auditKey.value || undefined, limit: 50 });
+    if (res?.success === false) throw new Error(res.message || '加载变更审计失败');
+    auditHistory.value = res?.data || [];
+  } catch (e: any) {
+    auditHistory.value = [];
+    ElMessage.error(e?.message || '加载变更审计失败');
+  } finally { auditLoading.value = false; }
+}
+async function doAuditRollback(row: any) {
+  try {
+    if (!(await confirmAction(`回滚配置「${row.key}」到该变更前的值？将生成一条新的审计记录。`, '回滚确认'))) return;
+    const res = await capabilitiesApi.rollbackConfigAudit(row.id, currentUsername);
+    if (res?.success === false) throw new Error(res.message || '回滚失败');
+    ElMessage.success('已回滚，并生成了一条新的审计记录');
+    await loadAuditHistory();
+    await load();
+  } catch (e: any) {
+    if (e !== 'cancel') ElMessage.error(e?.message || '回滚失败');
+  }
+}
+function onTabChange(name: string | number) { if (name === 'audit') loadAuditHistory(); }
 
 async function load() {
   localStorage.setItem('configEnv', env.value);
@@ -110,7 +174,7 @@ async function save() {
   } catch (e: any) { ElMessage.error(e?.response?.data?.message || '保存失败'); }
 }
 async function remove(row: any) {
-  try { await ElMessageBox.confirm(`删除配置 ${row.configKey}（${env.value}）？`, '提示', { type: 'warning' }); await deleteConfig(row.configKey, env.value); ElMessage.success('已删除'); load(); } catch {}
+  try { if (!(await confirmDelete(row.configKey))) return; await deleteConfig(row.configKey, env.value); ElMessage.success('已删除'); load(); } catch {}
 }
 async function showHistory(row: any) {
   historyKey.value = row.configKey;
@@ -123,7 +187,7 @@ async function showHistory(row: any) {
 }
 async function doRollback(row: any) {
   try {
-    await ElMessageBox.confirm(`回滚配置「${historyKey.value}」到 v${row.version}？当前值将被覆盖，并生成一个新版本。`, '回滚确认', { type: 'warning' });
+    if (!(await confirmAction(`回滚配置「${historyKey.value}」到 v${row.version}？当前值将被覆盖，并生成一个新版本。`, '回滚确认'))) return;
     const r = await rollbackConfig(historyKey.value, row.version, env.value);
     ElMessage.success(`已回滚到 v${row.version}，当前版本 v${r.data?.version}`);
     historyVisible.value = false;
@@ -137,4 +201,6 @@ onMounted(load);
 .config-view { min-height: 100%; display: flex; flex-direction: column; }
 .cv-body { padding: 20px 24px; flex: 1; }
 .tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 16px; }
+.filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.muted { font-size: 12px; color: #909399; }
 </style>

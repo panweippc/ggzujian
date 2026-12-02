@@ -34,7 +34,11 @@ for (const file of files) {
 
     // 插值内容：只有来自请求对象的才阻断；内部常量/固定片段视为可控
     const interpolations = [...line.matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1].trim());
-    const fromRequest = interpolations.filter((x) => /\breq\b|\bquery\b|\bparams\b|\bbody\b|input/i.test(x));
+    // 已知安全包装函数：入参虽来自请求，但返回值经白名单收敛（ASC/DESC、允许列、数值上限），
+    // 不能因为函数参数里出现 params 就判为危险拼接。
+    const SAFE_GUARD = /^(?:sanitizeOrder|sanitizeSort|sanitizeLimit|parsePagination|safeOrder|safeSort|escapeIdent)\s*\(/;
+    const fromRequest = interpolations.filter((x) =>
+      /\breq\b|\bquery\b|\bparams\b|\bbody\b|input/i.test(x) && !SAFE_GUARD.test(x));
     const SAFE_FRAGMENT = /^(?:[A-Z][A-Z0-9_]+|where|orderBy|clauses|sql|tableSql|setClause|fields|columns)$/i;
     const unknownFragment = interpolations.filter((x) => !SAFE_FRAGMENT.test(x));
     if (/\b(query|execute)\s*\(\s*[`'"][^`'"]*\$\{/.test(line)) {

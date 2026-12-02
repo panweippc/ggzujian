@@ -53,6 +53,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { formatDateTime } from '../utils/ui-defaults';
 import { useRecycleBin } from '../composables/useRecycleBin';
 
 const {
@@ -60,7 +62,7 @@ const {
   close, search, changePage, restore, purge,
 } = useRecycleBin();
 
-const formatDate = (v: string) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+const formatDate = (v: string) => (v ? formatDateTime(v).slice(0, 16) : '');
 const daysLeft = (v: string) => {
   if (!v) return keepDays.value;
   const t = new Date(String(v).replace(' ', 'T')).getTime();

@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
+import { PAGE_SIZE, formatDateTime } from '../utils/ui-defaults';
 import { ElMessage } from 'element-plus';
 import { getLogs } from '../services/api';
 import { exportExcel } from '../utils/excel';
@@ -122,7 +123,7 @@ const loading = ref(false);
 const rows = ref<any[]>([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = 30;
+const pageSize = PAGE_SIZE;
 const filters = reactive<{ module: string; action: string; startDate: string; endDate: string; traceId: string }>({
   module: '', action: '', startDate: '', endDate: '', traceId: '',
 });
@@ -151,7 +152,7 @@ const actionLabel = (a: string) => ACTION_LABELS[a] || a || '—';
 const moduleLabel = (m: string) => MODULE_LABELS[m] || m || '—';
 const fieldLabel = (k: string) => FIELD_LABELS[k] || k;
 const actionTag = (a: string): any => ACTION_TAGS[a] || 'info';
-const fmt = (v: any) => (v ? String(v).replace('T', ' ').slice(0, 19) : '—');
+const fmt = (v: any) => formatDateTime(v);
 
 // beforeValue/afterValue 可能是 JSON 字符串或对象，兼容解析
 const parseDiff = (v: any): Record<string, any> => {

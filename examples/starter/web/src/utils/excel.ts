@@ -3,6 +3,7 @@
  * 导出：数组 → .xlsx，支持自定义表头映射；导入：File → 数组。
  */
 import * as XLSX from 'xlsx';
+import { buildExportFilename } from './ui-defaults';
 
 export interface ExcelColumn { key: string; label: string; width?: number }
 
@@ -21,7 +22,7 @@ export function exportExcel<T extends Record<string, any>>(
   sheet['!cols'] = columns.map((c) => ({ wch: c.width || Math.max(12, c.label.length * 2 + 2) }));
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, sheetName);
-  XLSX.writeFile(book, `${filename}_${formatDate(new Date())}.xlsx`);
+  XLSX.writeFile(book, `${buildExportFilename(filename)}.xlsx`);
 }
 
 /** 导入 Excel 文件为对象数组（首行作为表头） */
@@ -51,7 +52,3 @@ export function exportTemplate(columns: ExcelColumn[], filename = '导入模板'
   XLSX.writeFile(book, `${filename}.xlsx`);
 }
 
-function formatDate(d: Date) {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
-}

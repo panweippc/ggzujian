@@ -11,9 +11,22 @@ import { getGatewayStats } from '../middleware/gateway.js';
 import { getRuntimeConfig, setRuntimeConfig, refreshRuntimeConfig } from '../services/runtime-config.js';
 import { writeAudit } from '../middleware/audit.js';
 import { adminOnly } from '../middleware/role.js';
+import { createApiKeyAuth, requireScope } from '../middleware/api-key-auth.js';
+import { issueTicket, SSE_TICKET_TTL_MS } from '../services/sse-ticket.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
+
+/**
+ * 为 EventSource 签发一次性短时效票据（挂载在 requireAuth 之后，需登录）。
+ * 前端拿到后用 ?ticket=... 建连，避免长期 JWT 出现在 query / 访问日志。
+ */
+router.post('/api/sse/ticket', (req, res) => {
+  const userId = req.user?.id ?? req.user?.username;
+  if (!userId) return res.status(401).json({ success: false, message: '未登录' });
+  const ticket = issueTicket(String(userId), { username: req.user?.username || '' });
+  res.json({ success: true, code: 0, data: { ticket, expiresIn: SSE_TICKET_TTL_MS / 1000 } });
+});
 /**
  * Prometheus 指标（文本格式 exposition 0.0.4）
  * 覆盖四类，全部零外部依赖：
@@ -119,7 +132,8 @@ function scanRoutes(app) {
   }).sort((a, b) => a.path.localeCompare(b.path));
 }
 
-router.get('/api/api-docs.json', (req, res) => {
+/** 运行时 OpenAPI 文档：导出 handler，供 server.js 在 requireAuth 之前公开挂载 */
+export function apiDocsHandler(req, res) {
   const routes = scanRoutes(req.app);
   res.json({
     success: true,
@@ -134,7 +148,8 @@ router.get('/api/api-docs.json', (req, res) => {
       }, {}),
     },
   });
-});
+}
+router.get('/api/api-docs.json', apiDocsHandler);
 
 /** 维护模式状态 */
 router.get('/api/maintenance', async (req, res) => {
@@ -157,6 +172,16 @@ router.put('/api/maintenance', adminOnly, async (req, res) => {
     res.json({ success: true, data: { enabled } });
   } catch (e) { res.status(500).json({ success: false, message: '切换失败' }); }
 });
+
+/** 开放平台示例接口（API Key + scope 鉴权，与 JWT 体系互不依赖） */
+export function createOpenRouter({ pool }) {
+  const open = express.Router();
+  const apiKeyAuth = createApiKeyAuth({ pool });
+  open.get('/api/open/ping', apiKeyAuth, requireScope('read'), (req, res) => {
+    res.json({ success: true, code: 0, data: { pong: true } });
+  });
+  return open;
+}
 
 export { scanRoutes };
 export default router;

@@ -22,6 +22,12 @@ const arg = (n, d = '') => { const i = argv.indexOf('--' + n); return i >= 0 ? (
 const CHECK = argv.includes('--check');
 const OUT = arg('out', DEFAULT_OUT);
 
+// 公开接口不写 security（登录/验证码/健康检查/天气/IP 探测）
+const PUBLIC_PATHS = new Set([
+  '/api/login', '/api/captcha', '/api/health', '/api/weather', '/api/ip-check',
+]);
+const isPublic = (p) => PUBLIC_PATHS.has(p.startsWith('/api/') ? p : '/api' + p);
+
 /** 从路由文件抽取 router.get/post/put/delete('/path', ...) */
 function scanRoutes() {
   const out = [];
@@ -36,13 +42,51 @@ function scanRoutes() {
       const routePath = m[2];
       // 只保留 /api 语义的路径：router 内多为相对路径，统一加 /api 前缀
       const full = routePath.startsWith('/') ? routePath : '/api/' + routePath.replace(/^\//, '');
-      out.push({ method, path: full, source: name });
+      // 只看当前路由到下一个 router.* 之间的源码，避免把同文件其他路由的分页参数串过来
+      const nextAt = text.indexOf('router.', m.index + m[0].length);
+      const snippet = text.slice(m.index, nextAt > 0 ? nextAt : undefined);
+      const paging = /req\.query/.test(snippet) && /\bpage(Size)?\b/.test(snippet);
+      out.push({ method, path: full, source: name, paging });
     }
   }
   return out;
 }
 
 function buildSpec(routes) {
+  const components = {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
+    schemas: {
+      ApiResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean' },
+          code: { type: 'number' },
+          message: { type: 'string' },
+          data: {}, // OpenAPI 3.0 中的 any
+        },
+      },
+      PaginatedData: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: {} },
+          total: { type: 'number' },
+          page: { type: 'number' },
+          pageSize: { type: 'number' },
+        },
+      },
+      ErrorResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', enum: [false] },
+          code: { type: 'number' },
+          message: { type: 'string' },
+        },
+      },
+    },
+  };
+  const jsonRef = (name) => ({ 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } });
   const paths = {};
   for (const r of routes) {
     paths[r.path] ||= {};
@@ -55,14 +99,21 @@ function buildSpec(routes) {
     const params = [...opPath.matchAll(/\{([^}]+)\}/g)].map((m) => ({
       name: m[1], in: 'path', required: true, schema: { type: 'string' },
     }));
+    if (r.paging) {
+      params.push(
+        { name: 'page', in: 'query', schema: { type: 'integer' } },
+        { name: 'pageSize', in: 'query', schema: { type: 'integer' } },
+      );
+    }
     paths[opPath][r.method.toLowerCase()] = {
       summary: `${r.method} ${opPath}`,
       tags: [r.source.replace(/\.js$/, '')],
+      ...(isPublic(opPath) ? {} : { security: [{ bearerAuth: [] }] }),
       ...(params.length ? { parameters: params } : {}),
       responses: {
-        200: { description: '成功' },
+        200: { description: '成功', content: jsonRef('ApiResponse') },
         400: { description: '请求参数错误' },
-        401: { description: '未认证' },
+        401: { description: '未认证', content: jsonRef('ErrorResponse') },
         500: { description: '服务端错误' },
       },
     };
@@ -74,7 +125,11 @@ function buildSpec(routes) {
       version: '1.0.0',
       description: '由 scripts/generate-openapi.mjs 从路由源码自动生成，请勿手改',
     },
-    servers: [{ url: 'http://localhost:3011', description: '本地开发' }],
+    servers: [
+      { url: 'http://localhost:3011', description: '本地开发' },
+      { url: 'http://localhost:3011/api', description: '本地开发（路径需加 /api 前缀）' },
+    ],
+    components,
     paths,
   };
 }

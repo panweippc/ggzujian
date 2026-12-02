@@ -15,6 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { getOperator } from '@panweippc/auth-kit';
 import { writeAudit } from '../middleware/audit.js';
+import { parsePagination } from '../services/query.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
@@ -47,7 +48,8 @@ export async function addRecycleItem(pool, { module, recordId, title, payload, e
 /** 列表 */
 router.get('/recycle-bin', async (req, res) => {
   try {
-    const { page = 1, pageSize = 20, keyword = '', module: mod = '' } = req.query;
+    const { pageSize, offset } = parsePagination(req.query);
+    const { keyword = '', module: mod = '' } = req.query;
     const clauses = ['expire_at >= NOW()'];
     const args = [];
     if (mod) { clauses.push('module = ?'); args.push(String(mod)); }
@@ -57,12 +59,11 @@ router.get('/recycle-bin', async (req, res) => {
       args.push(kw, kw);
     }
     const where = 'WHERE ' + clauses.join(' AND ');
-    const offset = (Number(page) - 1) * Number(pageSize);
     const [[{ total }]] = await poolOf(req).execute(`SELECT COUNT(*) total FROM recycle_bin ${where}`, args);
     const [rows] = await poolOf(req).execute(
       `SELECT id, record_id, module, module_label, title, deleted_by, deleted_at, expire_at
        FROM recycle_bin ${where} ORDER BY deleted_at DESC LIMIT ? OFFSET ?`,
-      [...args, +pageSize, offset]
+      [...args, pageSize, offset]
     );
     res.json({
       success: true,

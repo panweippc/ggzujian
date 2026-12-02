@@ -46,7 +46,7 @@
       <!-- 我发起的 -->
       <el-tab-pane label="我发起的" name="mine">
         <el-table :data="instances" size="small" border>
-          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column prop="id" label="ID" :width="ID_COLUMN.width" align="center" />
           <el-table-column prop="title" label="标题" min-width="160" />
           <el-table-column prop="defCode" label="流程" width="110" />
           <el-table-column prop="status" label="状态" width="110">
@@ -117,6 +117,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { ID_COLUMN } from '../utils/ui-defaults';
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { platformApi } from '../services/api';

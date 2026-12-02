@@ -89,9 +89,11 @@ export function convertScript(sqlText, dialect) {
       continue;
     }
 
-    const createMatch = raw.match(/^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w.]+)\s*\(\s*$/i);
+    // 表名兼容反引号/双引号写法：带引号时 CREATE TABLE 状态机也必须识别，
+    // 否则收尾的 `) ENGINE=...;` 会落到普通行分支，把 MySQL 表选项带进 PG 脚本。
+    const createMatch = raw.match(/^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"]?[\w.]+[`"]?)\s*\(\s*$/i);
     if (createMatch) {
-      inCreate = { table: createMatch[1], defs: [] };
+      inCreate = { table: createMatch[1].replace(/[`"]/g, ''), defs: [] };
       out.push(raw.replace(/`/g, '').replace(/^(CREATE\s+TABLE\s+)/i, '$1'));
       continue;
     }

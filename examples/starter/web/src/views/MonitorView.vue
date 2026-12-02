@@ -77,6 +77,8 @@
 </template>
 
 <script setup lang="ts">
+
+import { formatBytes } from '../utils/ui-defaults';
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import * as echarts from 'echarts';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
@@ -95,7 +97,6 @@ const uptimeText = computed(() => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return `${d}天 ${h}小时 ${m}分`;
 });
-function formatBytes(b?: number) { return b ? (b / 1024 / 1024 / 1024).toFixed(2) + ' GB' : '--'; }
 
 async function load() {
   loading.value = true;

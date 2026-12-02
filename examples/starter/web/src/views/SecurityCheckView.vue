@@ -44,6 +44,12 @@
           <span class="muted">
             通过 {{ summary.pass || 0 }} · 需关注 {{ summary.warn || 0 }} · 未通过 {{ summary.fail || 0 }} · 失败 {{ summary.error || 0 }}
           </span>
+          <span class="result-actions">
+            <el-button size="small" :disabled="!results.length" @click="exportReport('md')">导出 Markdown</el-button>
+            <el-button size="small" :disabled="!results.length" @click="exportReport('html')">导出 HTML</el-button>
+            <el-button size="small" :disabled="!results.length" @click="saveSnapshot">保存快照</el-button>
+            <el-button size="small" type="primary" plain :disabled="!results.length" @click="compareLast">对比上次</el-button>
+          </span>
         </div>
       </template>
       <el-alert type="warning" :closable="false" :title="disclaimer" show-icon />
@@ -83,6 +89,27 @@
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="compareVisible" title="与上次自检对比" width="760px">
+      <p class="muted">对比快照：{{ compareWith || '—' }}</p>
+      <el-alert v-if="!compareRows.length" type="info" :closable="false" title="与上次快照相比无新增问题，也无已修复项" show-icon />
+      <el-table v-else :data="compareRows" size="small" border max-height="440">
+        <el-table-column label="变化" width="100">
+          <template #default="{ row }"><el-tag size="small" :type="row.type === '新增问题' ? 'danger' : 'success'">{{ row.type }}</el-tag></template>
+        </el-table-column>
+        <el-table-column prop="id" label="ID" width="130" />
+        <el-table-column prop="name" label="检测项" min-width="160" />
+        <el-table-column label="上次" width="100">
+          <template #default="{ row }">{{ row.prevStatus ? statusText(row.prevStatus) : '无记录' }}</template>
+        </el-table-column>
+        <el-table-column label="本次" width="100">
+          <template #default="{ row }">{{ row.status ? statusText(row.status) : '未执行' }}</template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="compareVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -118,6 +145,109 @@ const toggle = (id: string, on: unknown) => {
 const selectAll = () => { selected.value = checks.value.map((c) => c.id); };
 
 const openDetail = (row: SecurityCheckResult) => { current.value = row; detailVisible.value = true; };
+
+interface Snapshot { ranAt: string; results: SecurityCheckResult[] }
+interface CompareRow { id: string; name: string; type: '新增问题' | '已修复'; prevStatus?: string; status?: string }
+const compareVisible = ref(false);
+const compareRows = ref<CompareRow[]>([]);
+const compareWith = ref('');
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function fileStamp() {
+  const d = new Date();
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+function executionTime() {
+  if (!ranAt.value) return new Date().toLocaleString('zh-CN');
+  const d = new Date(ranAt.value);
+  return Number.isNaN(d.getTime()) ? ranAt.value : d.toLocaleString('zh-CN');
+}
+function summaryLine() {
+  const s = summary.value;
+  return `通过 ${s.pass || 0} · 需关注 ${s.warn || 0} · 未通过 ${s.fail || 0} · 失败 ${s.error || 0}`;
+}
+function summaryOf(row: SecurityCheckResult) {
+  return Object.entries(row.summary || {}).map(([k, v]) => `${k}: ${v}`).join('; ');
+}
+const mdCell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const htmlCell = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+function downloadText(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+function exportReport(format: 'md' | 'html') {
+  if (!results.value.length) return;
+  const stamp = fileStamp();
+  if (format === 'md') {
+    const lines = [
+      '# 安全检查报告', '',
+      `- 执行时间：${executionTime()}`,
+      `- 汇总：${summaryLine()}`,
+      `- 说明：${disclaimer.value}`, '',
+      '| ID | 检测项 | 状态 | 摘要 |',
+      '| --- | --- | --- | --- |',
+      ...results.value.map((r) => `| ${mdCell(r.id)} | ${mdCell(r.name)} | ${statusText(r.status)} | ${mdCell(r.error || summaryOf(r))} |`),
+      '',
+    ];
+    downloadText(lines.join('\n'), `安全检查报告_${stamp}.md`, 'text/markdown;charset=utf-8');
+  } else {
+    const rows = results.value.map((r) => `<tr><td>${htmlCell(r.id)}</td><td>${htmlCell(r.name)}</td>`
+      + `<td>${htmlCell(statusText(r.status))}</td><td>${htmlCell(r.error || summaryOf(r))}</td></tr>`).join('');
+    const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">`
+      + `<title>安全检查报告</title><style>body{font-family:system-ui,sans-serif;margin:32px;color:#303133}`
+      + `h1{font-size:22px}table{border-collapse:collapse;width:100%;margin-top:16px}`
+      + `th,td{border:1px solid #dcdfe6;padding:8px 10px;text-align:left;font-size:13px}`
+      + `th{background:#f5f7fa}p{font-size:13px;color:#606266}</style></head><body>`
+      + `<h1>安全检查报告</h1><p>执行时间：${htmlCell(executionTime())}</p><p>汇总：${htmlCell(summaryLine())}</p>`
+      + `<p>说明：${htmlCell(disclaimer.value)}</p><table><thead><tr>`
+      + `<th>ID</th><th>检测项</th><th>状态</th><th>摘要</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    downloadText(html, `安全检查报告_${stamp}.html`, 'text/html;charset=utf-8');
+  }
+  ElMessage.success('报告已导出');
+}
+
+function readHistory(): Snapshot[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('security_check_history') || '[]');
+    return Array.isArray(raw) ? raw as Snapshot[] : [];
+  } catch { return []; }
+}
+function saveSnapshot() {
+  const history = readHistory();
+  history.push({ ranAt: ranAt.value || new Date().toISOString(), results: results.value });
+  localStorage.setItem('security_check_history', JSON.stringify(history.slice(-10)));
+  ElMessage.success('快照已保存到本地（最多保留 10 条）');
+}
+function compareLast() {
+  const history = readHistory().filter((h) => h.ranAt !== ranAt.value);
+  if (!history.length) { ElMessage.warning('暂无可对比的历史快照，请先执行自检并保存快照'); return; }
+  const prev = history[history.length - 1];
+  compareWith.value = prev.ranAt || '—';
+  const prevMap = new Map<string, string>((prev.results || []).map((r) => [r.id, r.status]));
+  const curMap = new Map<string, string>(results.value.map((r) => [r.id, r.status]));
+  const bad = new Set(['fail', 'warn']);
+  const rows: CompareRow[] = [];
+  for (const r of results.value) {
+    const before = prevMap.get(r.id);
+    if (bad.has(r.status) && (!before || before === 'pass')) {
+      rows.push({ id: r.id, name: r.name, type: '新增问题', prevStatus: before, status: r.status });
+    }
+    if (before && bad.has(before) && r.status === 'pass') {
+      rows.push({ id: r.id, name: r.name, type: '已修复', prevStatus: before, status: r.status });
+    }
+  }
+  for (const [id, st] of prevMap) {
+    if (!curMap.has(id) && bad.has(st)) rows.push({ id, name: id, type: '已修复', prevStatus: st, status: '' });
+  }
+  compareRows.value = rows;
+  compareVisible.value = true;
+}
 
 const run = async (all: boolean) => {
   const ids = all ? checks.value.map((c) => c.id) : selected.value;
@@ -176,4 +306,5 @@ onMounted(async () => {
 .result-table { margin-top: 12px; }
 .summary { font-size: 12px; color: #606266; }
 .detail-note { margin-bottom: 12px; }
+.result-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 </style>
