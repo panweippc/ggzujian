@@ -66,6 +66,41 @@
         <!-- 3 归档管理 -->
         <el-tab-pane label="归档管理" name="archive">
           <div v-loading="archiveLoading">
+            <h4 class="ac-subtitle">留存策略（等保三级 ≥180 天）</h4>
+            <div class="retention-bar">
+              <div class="retention-item">
+                <span class="retention-label">保留天数</span>
+                <span class="retention-value">{{ retention.retentionDays ?? '—' }} 天</span>
+              </div>
+              <div class="retention-item">
+                <span class="retention-label">定时执行</span>
+                <el-tag :type="retention.scheduled ? 'success' : 'info'" size="small">
+                  {{ retention.scheduled ? '已启用' : '未启用' }}
+                </el-tag>
+              </div>
+              <div class="retention-item">
+                <span class="retention-label">当前截止</span>
+                <span class="retention-value">{{ retention.cutoff || '—' }}</span>
+              </div>
+              <div class="retention-item">
+                <span class="retention-label">上次执行</span>
+                <span class="retention-value">
+                  {{ retention.lastRun?.finishedAt || '尚未执行' }}
+                  <template v-if="retention.lastRun">
+                    · 归档 {{ retention.lastRun.rows }} / 清除 {{ retention.lastRun.purged }} 条
+                    <el-tag v-if="retention.lastRun.error" type="danger" size="small">失败</el-tag>
+                  </template>
+                </span>
+              </div>
+            </div>
+            <div class="filter-bar">
+              <el-button size="small" :loading="archiveLoading" @click="loadRetention">刷新策略</el-button>
+              <el-button size="small" :loading="archiveLoading" @click="runRetention(true)">立即执行（仅统计）</el-button>
+              <el-button size="small" type="primary" :loading="archiveLoading" @click="runRetention(false)">立即执行（归档）</el-button>
+              <span class="muted">到期记录先写 gzip + sha256 manifest，成功后才从主表删除；归档文件长期保留。</span>
+            </div>
+            <div v-if="retentionResult" class="result-box"><pre>{{ pretty(retentionResult) }}</pre></div>
+
             <h4 class="ac-subtitle">已归档文件</h4>
             <el-table :data="archiveRows" size="small" border max-height="260">
               <el-table-column prop="file" label="文件" width="220" show-overflow-tooltip />
@@ -222,6 +257,28 @@ const auditArchiveRows = ref<any[]>([]);
 const runResult = ref<any>(null);
 const archiveQuery = reactive({ keyword: '' });
 const archiveQueryRows = ref<any[]>([]);
+const retention = ref<any>({});
+const retentionResult = ref<any>(null);
+
+async function loadRetention() {
+  const res = await requestArchive(() => capabilitiesApi.auditRetention(), { silent: true });
+  if (!res) return;
+  try { retention.value = ensureData(res, '留存策略加载失败') || {}; }
+  catch (e: any) { ElMessage.error(e?.message || '留存策略加载失败'); }
+}
+async function runRetention(dryRun: boolean) {
+  if (!dryRun) {
+    const ok = await confirmAction('确认执行归档并清除超过保留期的主表数据？归档文件会保留，此操作不可恢复。', '留存归档确认');
+    if (!ok) return;
+  }
+  const res = await requestArchive(() => capabilitiesApi.runAuditRetention(dryRun));
+  if (!res) return;
+  try {
+    retentionResult.value = ensureData(res, '留存归档执行失败');
+    await loadRetention();
+    await loadArchives();
+  } catch (e: any) { ElMessage.error(e?.message || '留存归档执行失败'); }
+}
 
 async function loadArchives() {
   const res = await requestArchive(() => capabilitiesApi.listArchives(), { silent: true });
@@ -266,6 +323,7 @@ function onTabChange(name: string | number) {
     loaded.archive = true;
     loadArchives();
     loadAuditArchives();
+    loadRetention();
   }
 }
 
@@ -281,6 +339,10 @@ onMounted(() => { loadChain(); loadStats(); });
 .pagination-bar { display: flex; justify-content: flex-end; margin-top: 12px; }
 .tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--primary-color); margin: 10px 0; }
 .archive-form { margin-top: 10px; }
+.retention-bar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; background: var(--hover-bg); border-radius: 8px; padding: 10px 14px; font-size: 12px; }
+.retention-item { display: flex; align-items: center; gap: 6px; }
+.retention-label { color: #909399; }
+.retention-value { color: var(--text-color); }
 .result-box { background: var(--hover-bg); border-radius: 6px; padding: 10px; }
 .json-box { max-height: 460px; overflow: auto; background: var(--hover-bg); border-radius: 6px; padding: 12px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
 .muted { font-size: 12px; color: #909399; }

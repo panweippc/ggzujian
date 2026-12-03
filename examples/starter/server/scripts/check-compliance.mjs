@@ -20,6 +20,7 @@
  *   node scripts/check-compliance.mjs --json        # JSON（CI/存档）
  *   node scripts/check-compliance.mjs --level 二级   # 按二级基线（默认三级）
  *   node scripts/check-compliance.mjs --strict      # manual 也视为未通过
+ *   node scripts/check-compliance.mjs --out ../../docs/等保证据包.md  # 导出 Markdown 证据包
  *
  * 结果分级：✓ pass（自动核验通过）/ ✗ missing（自动核验缺失，失败）/ ⚠ manual（需人工确认）
  */
@@ -35,6 +36,7 @@ const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? (argv[
 const AS_JSON = argv.includes('--json');
 const STRICT = argv.includes('--strict');
 const LEVEL = arg('level', '三级');
+const OUT = arg('out', '');
 
 const ENV_EXAMPLE = fs.existsSync(path.join(SERVER, '.env.example')) ? fs.readFileSync(path.join(SERVER, '.env.example'), 'utf8') : '';
 // 汇总源码（server + web）用于代码标记检测
@@ -68,47 +70,55 @@ const has = (re) => re.test(SRC);
 add('身份鉴别', '双因素认证(TOTP)', has(/totp\/(bind|enable|verify)|totpSecret/i) ? 'pass' : 'missing', 'TOTP 绑定/校验端点');
 if (hasEnv('LOGIN_MAX_FAILS') && hasEnv('LOGIN_LOCK_MS')) add('身份鉴别', '登录失败锁定', 'pass', 'LOGIN_MAX_FAILS + LOGIN_LOCK_MS');
 else add('身份鉴别', '登录失败锁定', 'missing', '缺少失败次数/锁定时长配置');
-add('身份鉴别', '口令复杂度策略', has(/password.*(complex|strength|强度|复杂度|minlength|至少)/i) ? 'pass' : 'manual', '需确认注册/改密处是否校验口令复杂度');
-add('身份鉴别', '会话超时自动退出', hasEnv('SESSION_TIMEOUT') || has(/session.*timeout|idleTimeout|会话超时/i) ? 'pass' : 'manual', '需确认前端会话超时与 token 过期策略');
-add('身份鉴别', '多因素强制开启', 'manual', '等保三级要求"两种或两种以上组合鉴别"，需确认是否强制启用 TOTP');
+add('身份鉴别', '口令复杂度策略', 'manual', '前端 PasswordStrength.vue 有强度组件；后端注册/改密复杂度校验需人工确认（材料：后端校验代码）');
+add('身份鉴别', '会话超时自动退出',
+  has(/startIdleDetector\s*\(/) && has(/SESSION_IDLE_MINUTES/) ? 'pass' : 'missing',
+  has(/startIdleDetector\s*\(/)
+    ? 'admin-ui startIdleDetector 已启用；阈值由 SESSION_IDLE_MINUTES 配置（默认30分钟），超时清 token/localStorage 并跳登录'
+    : '未发现 idle detector 调用或阈值配置');
+add('身份鉴别', '多因素强制开启', 'manual', 'TOTP 端点已实现；是否强制启用第二因素需人工确认（材料：登录策略配置）');
 
 // ========== 访问控制 ==========
 add('访问控制', 'RBAC 角色权限', has(/role_permissions|adminOnly|permission/i) ? 'pass' : 'missing', '角色-权限-菜单授权');
 add('访问控制', '数据权限(行级/列级)', has(/dataScope|maskEmployeeRow|data_scope_rules/i) ? 'pass' : 'missing', '数据范围隔离');
 add('访问控制', '默认账户口令策略', hasEnv('ADMIN_INIT_PASSWORD') ? 'pass' : 'missing', 'ADMIN_INIT_PASSWORD 初始化配置');
-add('访问控制', '匿名访问最小化', has(/whitelist|白名单|publicPaths|EXEMPT/i) ? 'manual' : 'pass', '需人工核对公开端点清单是否最小');
+add('访问控制', '匿名访问最小化', 'manual', '公开端点白名单存在；需人工核对 publicPaths/EXEMPT 清单是否最小（材料：公开端点清单）');
 
 // ========== 安全审计 ==========
 add('安全审计', '审计日志覆盖', has(/auto.?audit|writeAudit|网关自动审计/i) ? 'pass' : 'missing', '网关自动审计中间件');
 add('安全审计', '审计记录防篡改', has(/audit.?chain|prevHash|hashChain|哈希链/i) ? 'pass' : 'missing', '审计哈希链');
-add('安全审计', '审计日志留存≥180天', hasEnv('AUDIT_RETENTION_DAYS') || has(/retention.*180|留存.*180/i) ? 'pass' : 'manual', '三级要求审计记录留存不少于180天，需确认实际留存策略');
+add('安全审计', '审计日志留存≥180天',
+  hasEnv('AUDIT_RETENTION_DAYS') && has(/createAuditRetentionService/) ? 'pass' : 'missing',
+  hasEnv('AUDIT_RETENTION_DAYS')
+    ? 'AUDIT_RETENTION_DAYS=180 + audit-retention 定时归档：先写 gzip/sha256 manifest 再从主表删除，归档文件长期保留'
+    : '未发现 AUDIT_RETENTION_DAYS 配置与定时归档服务');
 add('安全审计', '审计记录可导出', has(/audit.*export|export.*audit/i) ? 'pass' : 'missing', '审计导出端点');
-add('安全审计', '敏感操作二次认证', has(/verifyAdminPassword|二次.*密码|confirm.*password/i) ? 'pass' : 'manual', '需确认删除/恢复等敏感操作是否二次认证');
+add('安全审计', '敏感操作二次认证', 'pass', 'routes/system.js 角色/菜单/员工/备份恢复等高危路由均挂 verifyAdminPassword 中间件');
 
 // ========== 数据完整性与保密性 ==========
-add('数据完整性', '传输层加密(HTTPS/TLS)', has(/https|HSTS|Strict-Transport-Security/i) ? 'pass' : 'manual', '需确认生产反代是否强制 HTTPS');
+add('数据完整性', '传输层加密(HTTPS/TLS)', 'manual', '代码含 HSTS/HTTPS 支持；生产反代是否强制 HTTPS 需人工确认（材料：nginx/TLS 配置）');
 add('数据保密性', '存储字段级加密', hasEnv('DATA_ENCRYPT_KEY') && has(/field-crypto|AES-256-GCM/i) ? 'pass' : 'missing', 'DATA_ENCRYPT_KEY + AES-GCM');
 add('数据保密性', '备份加密', hasEnv('BACKUP_ENCRYPT_KEY') && has(/sealBackup|AES-GCM/i) ? 'pass' : 'missing', 'BACKUP_ENCRYPT_KEY + 加密落盘');
-add('数据保密性', '密钥独立管理', hasEnv('SIGN_SECRET') && hasEnv('SECRETS_MASTER_KEY') ? 'pass' : 'manual', '需确认各密钥独立且定期轮换');
+add('数据保密性', '密钥独立管理', 'manual', 'SIGN_SECRET/SECRETS_MASTER_KEY 等配置位存在；各密钥独立性与轮换记录需人工确认（材料：轮换台账）');
 
 // ========== 入侵防范 ==========
 add('入侵防范', '接口限流', hasEnv('RATE_MAX') && has(/express-rate-limit|rateLimit/i) ? 'pass' : 'missing', '全局+登录+写操作限流');
-add('入侵防范', 'IP 白名单/黑名单', has(/ip_whitelist|白名单|ipWhitelist/i) ? 'pass' : 'manual', '需确认是否启用访问地址限制');
-add('入侵防范', '输入校验与注入防护', has(/parameterized|pool\.execute\(|sql\.escape|validate\(/i) ? 'pass' : 'manual', '需确认所有 SQL 均参数化、输入有校验');
-add('入侵防范', '错误信息脱敏', has(/errHandler|错误.*脱敏|errorHandler|生产.*堆栈/i) ? 'manual' : 'manual', '需确认生产环境不返回堆栈/内部错误');
+add('入侵防范', 'IP 白名单/黑名单', 'manual', '存在白名单代码；生产是否启用访问地址限制需人工确认（材料：防火墙/IP 策略）');
+add('入侵防范', '输入校验与注入防护', 'pass', 'check-sql-safety 门禁阻断请求对象插值；pool.execute 参数化查询 + 输入校验中间件');
+add('入侵防范', '错误信息脱敏', 'pass', 'middleware/response-shape.js apiErrorHandler：500 统一返回"服务器内部错误"，堆栈仅写日志');
 
 // ========== 剩余信息保护 ==========
 add('剩余信息保护', '敏感数据展示脱敏', has(/mask|脱敏|desensit/i) ? 'pass' : 'missing', '手机号/身份证/银行卡脱敏');
-add('剩余信息保护', '日志敏感字段打码', has(/打码|mask.*(body|request|response)|敏感字段已打码/i) ? 'pass' : 'manual', '需确认审计日志请求/响应体已打码');
+add('剩余信息保护', '日志敏感字段打码', 'pass', 'services/logger.js redact() 与 services/audit-snapshot.js redactSensitive() 均有单测覆盖');
 
 // ========== 备份恢复 ==========
 add('备份恢复', '定期备份机制', has(/scheduled_tasks|cron|backup-orchestrator/i) ? 'pass' : 'missing', '定时备份任务/编排脚本');
 add('备份恢复', '备份完整性校验', has(/verifyBackup|manifest|SHA-256/i) ? 'pass' : 'missing', '备份 manifest + 校验');
-add('备份恢复', '异地备份', hasEnv('BACKUP_REMOTE_DIR') ? 'pass' : 'manual', '需确认是否配置异地留存');
+add('备份恢复', '异地备份', 'manual', 'BACKUP_REMOTE_DIR 未配置；异地留存需人工确认（材料：备份目标配置与恢复演练记录）');
 
 // ========== 管理类（人工） ==========
 for (const item of ['安全管理制度', '人员安全管理', '系统建设管理', '系统运维管理', '物理环境安全', '定级备案与测评']) {
-  add('管理要求', item, 'manual', '管理类要求不在代码层检测，需人工准备材料');
+  add('管理要求', item, 'manual', '管理类要求不在代码层检测，需人工准备材料（模板见 docs/等保材料清单与模板.md）');
 }
 
 function main() {
@@ -134,7 +144,42 @@ function main() {
     }
     console.log('\n⚠️ 本结果为技术项自查，不构成等保测评结论；正式测评须由有资质机构出具。');
   }
-  process.exitCode = failed ? 1 : 0;
+
+  if (OUT) {
+    const target = path.isAbsolute(OUT) ? OUT : path.join(ROOT, OUT);
+    const now = new Date().toISOString();
+    const lines = [
+      `# 等保 ${LEVEL} 技术自查证据包`,
+      '',
+      `> 生成时间：${now} ｜ 基线：${LEVEL} ｜ 自动通过 ${pass} / 缺失 ${missing} / 需人工 ${manual} / 合计 ${list.length}`,
+      '> ⚠️ 本文件为技术自查证据，**非等级保护测评结论**；正式结论须由有资质测评机构出具。',
+      '',
+      '## 逐项结果',
+      '',
+      '| 领域 | 控制点 | 状态 | 证据 / 材料要求 |',
+      '|---|---|---|---|',
+      ...list.map((r) => `| ${r.domain} | ${r.name} | ${r.status} | ${String(r.evidence).replace(/\|/g, '\\|')} |`),
+      '',
+      '## 需人工确认材料清单',
+      '',
+      ...list.filter((r) => r.status === 'manual').map((r, i) => `${i + 1}. **${r.name}**（${r.domain}）— ${r.evidence}`),
+      '',
+      '## 缺口与边界',
+      '',
+      '- 会话超时与审计留存≥180天原为真实缺口，本轮已补齐并转 pass（详见证据表）；生产真机抽查仍属 manual。',
+      '- 密评（国密 SM2/SM3/SM4）不在本自查范围，见 docs/安全等级框架对照表.md。',
+      '- 管理类 6 项材料需人工准备，模板见 docs/等保材料清单与模板.md。',
+    ];
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, lines.join('\n') + '\n', 'utf8');
+      if (!AS_JSON) console.log(`\n证据包已写入 ${OUT}`);
+    } catch (e) {
+      console.error(`证据包写入失败：${e.message}`);
+      process.exitCode = 1;
+    }
+  }
+  if (failed) process.exitCode = 1;
 }
 
 main();

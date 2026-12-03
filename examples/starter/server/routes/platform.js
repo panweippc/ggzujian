@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { getOperator } from '@panweippc/auth-kit';
 import { writeAudit } from '../middleware/audit.js';
 import { createSecrets } from '../services/platform.js';
+import { signPayload, dispatchWebhook } from '../services/webhook-dispatcher.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
@@ -266,16 +267,34 @@ router.delete('/event-subscriptions/:id', async (req, res) => {
   try { await poolOf(req).execute('DELETE FROM event_subscriptions WHERE id=?', [req.params.id]); ok(res, { deleted: true }); }
   catch { err(res, 500, '删除失败'); }
 });
-// 手动触发订阅回调（Webhook 签名演示，HMAC-SHA256）
+// 手动触发订阅回调：默认演示；WEBHOOK_ENABLED=true 时真实投递（签名 + 重试 + 审计）
 router.post('/event-subscriptions/:id/test', async (req, res) => {
   try {
     const [[sub]] = await poolOf(req).execute('SELECT * FROM event_subscriptions WHERE id=?', [req.params.id]);
     if (!sub) return err(res, 404, '订阅不存在');
     const payload = JSON.stringify({ event: sub.eventKey, test: true, at: new Date().toISOString() });
     const secret = sub.secret ? secrets.decrypt(sub.secret) : '';
-    const signature = crypto.createHmac('sha256', secret || 'test').update(payload).digest('hex');
-    // 不实际外发（骨架无外部资源），返回将发送的请求供验证
-    ok(res, { wouldPost: sub.targetUrl, payload, headers: { 'X-Event': sub.eventKey, 'X-Signature': `sha256=${signature}` }, note: '骨架演示：未实际外发，接入外部资源后由事件总线投递' });
+    const headers = { 'X-Event': sub.eventKey, 'X-Signature': signPayload(payload, secret) };
+    const enabled = String(process.env.WEBHOOK_ENABLED || '').toLowerCase() === 'true';
+    if (!enabled) {
+      ok(res, {
+        wouldPost: sub.targetUrl, payload, headers,
+        note: '演示模式：未实际外发。设置 WEBHOOK_ENABLED=true 后由出站客户端真实投递',
+      });
+      return;
+    }
+    const client = req.app?.locals?.externalClient;
+    if (!client) return err(res, 503, '出站外部 API 客户端未注入');
+    const result = await dispatchWebhook({
+      client, targetUrl: sub.targetUrl, secret, eventKey: sub.eventKey, payload,
+    });
+    await poolOf(req).execute('UPDATE event_subscriptions SET lastTriggerAt=NOW() WHERE id=?', [req.params.id]).catch(() => {});
+    await writeAudit(poolOf(req), req, {
+      action: 'webhook_dispatch', module: 'integration', targetName: sub.eventKey,
+      detail: `Webhook 投递 ${sub.targetUrl} → ${result.status}（${result.attempts} 次，${result.durationMs}ms）`,
+      afterValue: { ok: result.ok, status: result.status, attempts: result.attempts, url: result.url },
+    });
+    ok(res, { ...result, delivered: result.ok, headers });
   } catch (e) { err(res, 500, e.message); }
 });
 

@@ -16,8 +16,11 @@ import { registerPWA } from './pwa';
 import { bootstrapMicroFrontend } from './micro';
 
 // token/axios/401 统一由 services/api.ts 提供，这里只复用同一个 store 做空闲登出
+// 空闲阈值可由 VITE_SESSION_IDLE_MINUTES 配置（等保三级要求可设定会话超时策略），默认 30 分钟。
+const configuredIdleMinutes = Number(import.meta.env.VITE_SESSION_IDLE_MINUTES);
+const idleMinutes = Number.isFinite(configuredIdleMinutes) && configuredIdleMinutes > 0 ? configuredIdleMinutes : 30;
 startIdleDetector({
-  timeout: 30 * 60 * 1000,
+  timeout: idleMinutes * 60 * 1000,
   loginPath: '/login',
   onTimeout: () => tokenStore.clear()
 });

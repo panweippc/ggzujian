@@ -46,7 +46,7 @@ export const CHECKS = Object.freeze([
   {
     id: 'compliance',
     name: '等保合规自查',
-    description: '等保 2.0 技术控制点自查，区分自动通过 / 缺失 / 需人工',
+    description: '等保 2.0 技术控制点自查，区分自动通过 / 缺失 / 需人工，支持 --out 导出证据包',
     script: 'check-compliance.mjs',
     args: ['--json'],
     result: '技术项自查，不构成测评结论',
@@ -142,6 +142,28 @@ export const CHECKS = Object.freeze([
     id: 'error-codes', name: '错误码一致性门禁',
     description: '数字错误码字典与响应归一化；检出路由手写字符串码和非包络响应（SSE/health/上传流/静态资源已登记例外）',
     script: 'check-error-codes.mjs', args: ['--json'], result: '静态扫描，字典缺失阻断，字符串码与非包络响应告警', timeout: 30000,
+  },
+  {
+    id: 'license', name: '许可证基座门禁',
+    description: 'LICENSE/NOTICE/授权说明完整性、自有包 MIT 一致性、依赖 GPL/AGPL 阻断与人工事项',
+    script: 'check-license.mjs', args: ['--json'], result: '高风险许可证阻断；缺声明告警可 --allow-list 豁免；法律结论标 manual', timeout: 30000,
+  },
+  {
+    id: 'audit-retention', name: '审计留存≥180天门禁',
+    description: '等保三级审计留存：配置位≥180天、先归档后 purge、定时启动、路由与看板接线一致性',
+    script: 'check-audit-retention.mjs', args: ['--json'], result: '配置/归档链路缺失阻断；生产定时执行结果标 manual', timeout: 30000,
+  },
+  {
+    id: 'menu-sync', name: '菜单导览一致性门禁',
+    description: 'SIDE_MENUS 与 LOGIN_MODULES 同步、路由悬挂、i18n key、t() 引用与组件导入一致性',
+    script: 'check-consistency.mjs', dir: '../../scripts', args: ['--json'],
+    result: '静态检查；新增功能菜单必须同步登录页导览', timeout: 30000,
+  },
+  {
+    id: 'api-integration', name: '接口对接接线门禁',
+    description: '出站统一客户端 / 入站开放平台 / Webhook 双向的接线、配置位与单测覆盖核验',
+    script: 'check-api-integration.mjs', args: ['--json'],
+    result: '静态接线核验；真实外部联调与密钥交接标 manual', timeout: 30000,
   },
 ]);
 const BY_ID = new Map(CHECKS.map((c) => [c.id, c]));
@@ -260,7 +282,9 @@ export function normalizeResult(id, data) {
 function runOne(check, level) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const args = [path.join(SCRIPTS_DIR, check.script), ...check.args];
+    // dir 允许白名单项引用 starter 根目录脚本（如 check-consistency.mjs），仍受固定映射约束
+    const scriptDir = check.dir ? path.resolve(SCRIPTS_DIR, check.dir) : SCRIPTS_DIR;
+    const args = [path.join(scriptDir, check.script), ...check.args];
     if (check.acceptsLevel) args.push('--level', level);
     const meta = { id: check.id, name: check.name, ranAt: new Date().toISOString() };
     const timeout = check.timeout || TIMEOUT_MS;

@@ -180,8 +180,10 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 | `cd server && node scripts/check-audit.mjs --level critical --omit dev --allow-list xlsx` | npm audit 阈值门禁，可豁免已评估漏洞 |
 | `cd server && node scripts/check-secrets.mjs` | 硬编码密钥/口令/私钥扫描（高危阻断，`--strict` 连可疑项也阻断） |
 | `cd server && node scripts/check-code-quality.mjs` | 冗余代码审查：重复块/超长函数/死导出/TODO/console.log（`--strict` 阻断） |
-| `cd server && node scripts/check-compliance.mjs` | 等保 2.0 三级技术项自查（`--level 二级` 切基线）；**自查非测评** |
-| `cd server && npm run check:all` | 一次跑齐 env + compat + audit + secrets 四道阻断门禁 |
+| `cd server && node scripts/check-compliance.mjs` | 等保 2.0 三级技术项自查（`--level 二级` 切基线；`--out ../../docs/等保证据包.md` 导出证据包）；**自查非测评** |
+| `cd server && npm run check:api-integration` | 出站客户端 / 开放平台 / Webhook 双向接线与配置位核验 |
+| `cd server && npm run check:menu-sync` | 菜单↔导览同步等一致性核验（与 starter 根目录脚本同源） |
+| `cd server && npm run check:all` | 一次跑齐四道阻断门禁 + 全部扩展项（含菜单一致性与接口对接） |
 
 **生成 / 编排类（按需手动执行）**
 
@@ -201,6 +203,19 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 **前端一键安全自检（管理端）**
 
+等保技术项证据包由 CI 导出到 [`docs/等保证据包.md`](../../docs/等保证据包.md)；9 项技术材料与 6 类管理材料模板见 [`docs/等保材料清单与模板.md`](../../docs/等保材料清单与模板.md)，多框架差距见 [`docs/安全等级框架对照表.md`](../../docs/安全等级框架对照表.md)。
+
+**会话超时与审计留存（等保三级易漏两项，均已落地）**
+- 会话超时：前端 `startIdleDetector` 空闲 30 分钟自动清 token/localStorage 并跳登录，阈值可用 `VITE_SESSION_IDLE_MINUTES` 调整（见 `web/.env.example`）。
+- 审计留存：`AUDIT_RETENTION_DAYS=180` + `audit-retention` 定时归档，先写 gzip + sha256 manifest 再从主表删除；审计链看板可查看策略、手动执行与归档文件。`check-audit-retention.mjs` 自动核验接线，生产实际执行结果仍需真机核验（manual）。
+
+**接口对接预留（双向，默认关闭）**
+
+- 入站：`OPEN_API_ENABLED=true` 后开放 `/api/open/ping`、`/api/open/capabilities`、`/api/open/echo`，API Key + scope 鉴权（可选 HMAC 防重放）与每 Key 配额；Webhook 回调 `/api/open/webhook/:eventKey` 按 HMAC 签名或共享令牌校验，重复投递复用全局幂等中间件。
+- 出站：`services/external-client.js` 统一超时/重试/鉴权/URL 脱敏/审计留痕，管理端 `POST /api/cap/external/probe` 做连通性探测；Webhook 出站默认演示模式，`WEBHOOK_ENABLED=true` 后真实投递并带签名头。
+- 就绪探针：`/api/ready` 检查 DB 与关键配置，异常返回 503（供 K8s readiness / 发布灰度）；外部依赖连通性不拖慢探针，仍用探测接口手动验证。
+- 双向对接步骤、鉴权示例与错误码见 [docs/接口对接指南.md](../../docs/接口对接指南.md)；真实外部平台联调、网络白名单与生产密钥交接为 manual。
+
 侧边栏「安全自检」页把密钥扫描、冗余代码审查、等保技术项自查集中到一个界面：管理员可勾选执行或「一键执行全部」，并可切换等保二级/三级基线。结果与 CI 门禁使用**同一脚本、同一口径**（页面展示的是脚本的 `--json` 输出），属于按需自查入口，不替代 CI 阻断。
 
 | 接口 | 作用 |
@@ -210,35 +225,45 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 安全边界：仅管理员可调用；检测项 id 走固定白名单，脚本路径与参数不可由请求指定；`execFile` 直接启动 Node 子进程、不经过 shell，杜绝命令注入；每用户+IP 限频、全局单并发、单次超时（按检测项分级）、stderr 不回传；每次执行写操作审计。**生产环境默认关闭**，需显式设置 `SECURITY_UI_ENABLED=true` 才启用；`SECURITY_UI_TIMEOUT_MS` / `SECURITY_UI_RATE_MAX` / `SECURITY_UI_RATE_WINDOW_MS` 可调。页面结果与脚本自查一样，不构成等保测评结论。
 
-**21 项检测清单（页面可勾选执行，CI 自动跑）**
+**25 项检测清单（页面可勾选执行，CI 自动跑）**
 
 | # | 检测项 | 默认口径 |
 |---|---|---|
 | 1 | 硬编码密钥扫描 | 高危阻断 |
 | 2 | 冗余代码审查 | 仅告警 |
-| 3 | 等保合规自查 | 缺失阻断，人工项提示 |
+| 3 | 等保合规自查 | 缺失阻断，人工项提示；`--out` 导出证据包 |
 | 4 | API 暴露面自查 | 公开写接口阻断 |
 | 5 | 配置基线漂移检测 | 实际 `.env` 弱值阻断（CI 无 `.env` 标人工） |
 | 6 | SQL 危险拼接扫描 | 请求对象插值阻断，其余提示 |
 | 7 | 测试覆盖率门禁 | 启发式比例告警；装 provider 后可升级真实覆盖率 |
-| 8 | SBOM 与许可证合规 | GPL/AGPL/SSPL 阻断，支持 `--out` 导出 CycloneDX |
+| 8 | SBOM 与许可证合规 | GPL/AGPL/SSPL 阻断，支持 `--out` 导出 CycloneDX（CI 落盘至 `docs/sbom.json`） |
 | 9 | 数据分类分级扫描 | PII 漏登记告警 |
 | 10 | 权限矩阵一致性 | 管理页免 RBAC 阻断 |
 | 11 | 备份可恢复性演练 | 完整性失败阻断；无备份标人工 |
 | 12 | 圈复杂度门禁 | 超阈值 3 倍阻断（历史基线仅提示） |
 | 13 | 未使用依赖扫描 | 静态缺依赖阻断，动态导入提示 |
 | 14 | TypeScript 严格度门禁 | 缺 tsconfig / 大量 any 提示 |
-| 15 | 前后端接口契约校验 | 前端调用路径无后端路由时提示 |
+| 15 | 前后端接口契约校验 | 路径存在性、响应包络、开放接口鉴权与开关；真实联调标人工 |
 | 16 | 日志与轮转门禁 | 绕过 `logs/` 直写阻断 |
 | 17 | 列表倒序门禁 | 数据列表正序且无理由阻断 |
 | 18 | UI 公共设置门禁 | 九项 UI 约定绕过告警 |
 | 19 | 错误码一致性 | 字符串码/非包络响应阻断，health 例外 |
 | 20 | 进程状态后端门禁 | 内存态标人工，多实例部署需注入共享后端 |
 | 21 | 新增能力一致性门禁 | 服务/路由/SQL/前端/菜单导览接线缺失阻断，环境项标人工 |
+| 22 | 许可证基座门禁 | LICENSE/NOTICE/自有包 MIT 一致性；GPL/AGPL 阻断；缺声明告警可豁免；法律结论标人工 |
+| 23 | 审计留存≥180天门禁 | AUDIT_RETENTION_DAYS≥180、先归档后 purge、定时启动与看板接线；生产执行结果标人工 |
+| 24 | 菜单导览一致性门禁 | SIDE_MENUS ↔ LOGIN_MODULES、路由悬挂、i18n key、t() 引用；`--strict` 连告警也阻断 |
+| 25 | 接口对接接线门禁 | 出站客户端 / 开放平台 / Webhook 双向接线与配置位；真实外部联调与密钥交接标人工 |
 
 全部脚本零依赖、支持 `--json` / `--strict`，已接入 GitHub Actions 与 Jenkins。前端页面从后端动态读取检测项列表，**新增检测只需在 `security-check.js` 白名单登记并接一行 CI 命令，无需改页面**。`npm run check:extended` 可一次跑齐扩展项，`npm run check:all` 已包含。
 
 > 底座约定：新增功能优先接入自动化门禁与前端面板，能自动核验的不留人工步骤；确实需要环境/制度配合的项（如真实数据库恢复演练、等保测评）必须显式标注为"人工"，不得静默通过。
+
+### 许可证与授权
+
+本仓库以 MIT License 授权（见根 `LICENSE`），第三方组件摘要见根 `NOTICE`。
+授权范围、二次开发与商用边界、署名保留、客户交付模板见 [docs/许可证与授权说明.md](../../docs/许可证与授权说明.md)。
+CI 生成 CycloneDX SBOM 至 `docs/sbom.json`；最终法律结论与合同知识产权条款需法务复核（manual）。
 
 ### 数据安全（方案 C）与多数据库兼容（方案 A）
 

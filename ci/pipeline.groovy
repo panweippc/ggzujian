@@ -53,7 +53,7 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-audit.mjs --level critical --omit dev'
             sh 'node scripts/check-schema-drift.mjs --dry-run'  // 只验证基准 SQL 可解析；真实漂移需数据库
             sh 'node scripts/check-code-quality.mjs'   // 报告项，不阻断
-            sh 'node scripts/check-compliance.mjs'     // 自查项，不阻断
+            sh 'node scripts/check-compliance.mjs --out ../../docs/等保证据包.md'  // 自查项，不阻断
             sh 'node scripts/generate-openapi.mjs --check'
           }
         }
@@ -80,6 +80,10 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-state-backend.mjs'
             sh 'node scripts/check-error-codes.mjs'
             sh 'node scripts/check-new-capabilities.mjs'
+            sh 'node scripts/check-license.mjs'
+            sh 'node scripts/check-audit-retention.mjs'
+            sh 'node scripts/check-api-integration.mjs'
+            sh 'node scripts/check-sbom.mjs --out ../../docs/sbom.json'
           }
         }
       }

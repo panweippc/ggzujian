@@ -60,7 +60,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}/server
       run: |
         node scripts/check-code-quality.mjs
-        node scripts/check-compliance.mjs
+        node scripts/check-compliance.mjs --out ../../docs/等保证据包.md
 
     - name: 扩展安全巡检（12 项：暴露面/基线/SQL/覆盖率/SBOM/分级/权限/备份/复杂度/依赖/TS/契约）
       shell: bash
@@ -84,6 +84,10 @@ runs:
         node scripts/check-state-backend.mjs
         node scripts/check-error-codes.mjs
         node scripts/check-new-capabilities.mjs
+        node scripts/check-license.mjs
+        node scripts/check-audit-retention.mjs
+        node scripts/check-api-integration.mjs
+        node scripts/check-sbom.mjs --out ../../docs/sbom.json
 
     - name: 多数据库方言静态门禁
       shell: bash

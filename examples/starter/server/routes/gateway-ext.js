@@ -173,13 +173,129 @@ router.put('/api/maintenance', adminOnly, async (req, res) => {
   } catch (e) { res.status(500).json({ success: false, message: '切换失败' }); }
 });
 
-/** 开放平台示例接口（API Key + scope 鉴权，与 JWT 体系互不依赖） */
-export function createOpenRouter({ pool }) {
+/* ==================== 开放平台：外部平台对接我们的 API ==================== */
+/**
+ * 对外接口声明式目录：既作为 /api/open/capabilities 的数据源，也是对接文档的单一事实来源。
+ * 新增开放接口时：这里加一条 + 下面挂路由 + 挂 apiKeyAuth/requireScope，文档自动同步。
+ */
+export const OPEN_API_CATALOG = Object.freeze([
+  { method: 'GET', path: '/api/open/ping', scope: 'read', name: '连通性探测', version: 'v1', description: '验证 API Key 与签名配置是否正确' },
+  { method: 'GET', path: '/api/open/capabilities', scope: 'read', name: '接口目录', version: 'v1', description: '列出当前对外开放的接口及所需 scope' },
+  { method: 'POST', path: '/api/open/echo', scope: 'read', name: '请求回显', version: 'v1', description: '回显鉴权主体与签名状态，便于对方联调自检' },
+]);
+
+/** 按 accessKey 的内存配额（窗口 60 秒）；多实例部署需换共享后端，此处显式标人工 */
+function createOpenQuota(maxPerMinute = 60) {
+  const hits = new Map();
+  const limit = Math.max(1, Number(maxPerMinute) || 60);
+  const windowMs = 60_000;
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+  }, windowMs);
+  timer.unref?.();
+  return function quota(req, res, next) {
+    const key = req.apiKey?.accessKey || 'anon';
+    const now = Date.now();
+    let rec = hits.get(key);
+    if (!rec || rec.resetAt <= now) { rec = { count: 0, resetAt: now + windowMs }; hits.set(key, rec); }
+    if (rec.count >= limit) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((rec.resetAt - now) / 1000))));
+      return res.status(429).json({ success: false, code: 429, message: '开放平台调用频率超限' });
+    }
+    rec.count += 1;
+    next();
+  };
+}
+
+/**
+ * 开放平台路由（API Key + scope 鉴权，与 JWT 体系互不依赖）。
+ * 默认关闭：必须显式 OPEN_API_ENABLED=true 才暴露，避免升级后裸奔。
+ * @param {object} config
+ * @param {boolean} [config.enabled] 总开关，默认读 env
+ * @param {number} [config.rateMax] 每 accessKey 每分钟请求上限
+ * @param {object} [config.webhookRouter] 入站 Webhook 子路由（签名校验，不需要 API Key）
+ */
+export function createOpenRouter({ pool, logger = console, enabled, rateMax, webhookRouter } = {}) {
   const open = express.Router();
   const apiKeyAuth = createApiKeyAuth({ pool });
-  open.get('/api/open/ping', apiKeyAuth, requireScope('read'), (req, res) => {
-    res.json({ success: true, code: 0, data: { pong: true } });
+  const isEnabled = enabled === undefined ? String(process.env.OPEN_API_ENABLED || '').toLowerCase() === 'true' : !!enabled;
+  const quota = createOpenQuota((rateMax ?? Number(process.env.OPEN_API_RATE_MAX)) || 60);
+
+  // 总开关：关闭时直接 404，不暴露开放接口存在性
+  open.use((req, res, next) => {
+    if (!isEnabled) return res.status(404).json({ success: false, code: 404, message: '开放平台未启用' });
+    next();
   });
+
+  // Webhook 入站由签名校验，不走 API Key
+  open.use('/api/open', (req, res, next) => {
+    if (String(req.path).startsWith('/webhook/')) return next();
+    apiKeyAuth(req, res, () => quota(req, res, next));
+  });
+
+  async function logCall(req, { name, status, durationMs }) {
+    if (!pool?.execute) return;
+    try {
+      await writeAudit(pool, req, {
+        action: 'open_api_call', module: 'integration',
+        targetName: name,
+        username: req.apiKey?.appName || '开放平台',
+        detail: `${req.method} ${req.originalUrl || req.url || ''} → ${status} (${durationMs}ms)`,
+        afterValue: {
+          accessKey: req.apiKey?.accessKey || '', scopes: req.apiKey?.scopes || [],
+          status, durationMs, signed: !!req.headers['x-api-signature'],
+        },
+      });
+    } catch (e) { logger.warn?.('[open-api] 调用日志写入失败：', e?.message || e); }
+  }
+
+  /** 包裹 handler：统一记录调用审计（成功与失败都留痕） */
+  function handled(handler, name) {
+    return async (req, res) => {
+      const started = Date.now();
+      const origJson = res.json.bind(res);
+      let status = 200;
+      res.json = (body) => { status = res.statusCode; return origJson(body); };
+      try { await handler(req, res); }
+      finally { await logCall(req, { name, status, durationMs: Date.now() - started }); }
+    };
+  }
+
+  open.get('/api/open/ping', requireScope('read'), handled((req, res) => {
+    res.json({ success: true, code: 0, data: { pong: true, at: new Date().toISOString() } });
+  }, 'ping'));
+
+  open.get('/api/open/capabilities', requireScope('read'), handled((req, res) => {
+    res.json({
+      success: true, code: 0,
+      data: {
+        total: OPEN_API_CATALOG.length,
+        interfaces: OPEN_API_CATALOG,
+        grantedScopes: req.apiKey?.scopes || [],
+        signed: !!req.headers['x-api-signature'],
+        generatedAt: new Date().toISOString(),
+      },
+    });
+  }, 'capabilities'));
+
+  open.post('/api/open/echo', requireScope('read'), handled((req, res) => {
+    res.json({
+      success: true, code: 0,
+      data: {
+        echo: req.body ?? null,
+        appName: req.apiKey?.appName || '',
+        accessKey: req.apiKey?.accessKey || '',
+        scopes: req.apiKey?.scopes || [],
+        signed: !!req.headers['x-api-signature'],
+        receivedAt: new Date().toISOString(),
+      },
+    });
+  }, 'echo'));
+
+  // 入站 Webhook 子路由（若有）放在 API Key 中间件之后挂载，按路径自行验签
+  if (webhookRouter) open.use(webhookRouter);
+
   return open;
 }
 

@@ -35,7 +35,7 @@ function pickBool(body, key) {
 
 export default function createCapabilitiesRouter(services = {}) {
   const {
-    auditSnapshot, rootCause, archive, configAudit, exportQueue, workDir,
+    auditSnapshot, rootCause, archive, configAudit, exportQueue, workDir, auditRetention,
     createRootCauseService,
   } = services;
   const router = Router();
@@ -88,6 +88,16 @@ export default function createCapabilitiesRouter(services = {}) {
     ok(res, archive.queryArchive({ from, to, keyword, limit }));
   }));
 
+  // ---------- 审计留存策略（等保三级 ≥180 天）----------
+  router.get('/cap/audit-retention', adminOnly, handle(async (req, res) => {
+    ok(res, auditRetention.status());
+  }));
+
+  router.post('/cap/audit-retention/run', adminOnly, handle(async (req, res) => {
+    const dryRun = pickBool(req.body || {}, 'dryRun') ?? false;
+    ok(res, await auditRetention.runOnce({ dryRun }));
+  }));
+
   // ---------- 20：配置变更审计与回滚 ----------
   router.get('/cap/config-audit', adminOnly, handle(async (req, res) => {
     ok(res, await configAudit.history({ key: req.query.key, limit: req.query.limit }));
@@ -133,6 +143,25 @@ export default function createCapabilitiesRouter(services = {}) {
 
   router.post('/cap/exports/:id/cancel', handle(async (req, res) => {
     ok(res, await exportQueue.cancel(req.params.id));
+  }));
+
+  // ---------- 接口对接预留：出站外部 API 连通性探测 ----------
+  router.get('/cap/external/config', handle(async (_req, res) => {
+    ok(res, {
+      ...(services.externalClient?.config || { timeoutMs: 10000, retry: 0, maxRetry: 5 }),
+      authTypes: ['none', 'bearer', 'apiKey', 'hmac'],
+    });
+  }));
+
+  router.post('/cap/external/probe', adminOnly, handle(async (req, res) => {
+    const client = services.externalClient;
+    if (!client) return fail(res, new Error('外部 API 客户端未注入'), 503);
+    const { name, baseUrl, path, method, headers, auth, timeoutMs } = req.body || {};
+    if (!baseUrl) return fail(res, new Error('缺少 baseUrl'), 400);
+    ok(res, await client.probe({
+      name: name || 'probe', baseUrl, path, method, headers, auth, timeoutMs,
+      traceId: req.traceId, operator: req.user?.name || req.user?.username || '匿名',
+    }));
   }));
 
   return router;

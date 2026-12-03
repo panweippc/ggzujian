@@ -98,7 +98,7 @@ if (out) {
 }
 
 finish('SBOM 与许可证合规', {
-  components: components.length,
+  components: components.size,
   highRiskLicenses: findings.filter((f) => f.level === 'critical').length,
   missingLicenses: findings.filter((f) => /未声明许可证/.test(f.message)).length,
   sbomWritten: !!out,

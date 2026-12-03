@@ -23,6 +23,7 @@ const CONFIG = path.join(WEB_SRC, 'config.ts');
 const ROUTER = path.join(WEB_SRC, 'router.ts');
 const I18N = path.join(WEB_SRC, 'i18n', 'index.ts');
 const AS_JSON = process.argv.includes('--json');
+const STRICT = process.argv.includes('--strict');
 
 const errors = [];
 const warns = [];
@@ -188,13 +189,40 @@ let stats;
 try { stats = main(); }
 catch (e) { err(`检查脚本执行失败：${e.message}`); }
 
+// 统一输出口径：与 server/scripts/_check-utils.finish 一致，便于前端「安全自检」面板直接消费。
+// 保留 errors/warns/stats 兼容字段，老 CI 只看退出码不受影响。
+const findings = [
+  ...errors.map((message) => ({ level: 'critical', message, file: 'web/src/config.ts' })),
+  ...warns.map((message) => ({ level: 'warn', message, file: 'web/src/config.ts' })),
+];
+if (stats) {
+  findings.push({
+    level: 'pass',
+    message: `菜单 ${stats.menus} / 导览 ${stats.loginModules} / i18n key ${stats.i18nKeys} / t() 引用 ${stats.tRefs}`,
+  });
+}
+const counts = { critical: errors.length, warn: warns.length, pass: stats ? 1 : 0 };
+const ok = errors.length === 0 && (!STRICT || warns.length === 0);
+
 if (AS_JSON) {
-  console.log(JSON.stringify({ ok: errors.length === 0, errors, warns, stats }, null, 2));
+  console.log(JSON.stringify({
+    name: '菜单/导览一致性门禁',
+    ok,
+    summary: {
+      菜单: stats?.menus || 0, 导览: stats?.loginModules || 0,
+      i18nKey: stats?.i18nKeys || 0, t引用: stats?.tRefs || 0,
+    },
+    counts,
+    findings,
+    errors, warns, stats,
+    disclaimer: '静态检查：新增功能菜单必须同步登录页导览；生成式路由与业务例外需人工确认',
+  }, null, 2));
 } else {
   console.log('=== 一致性门禁 ===');
   if (stats) console.log(`菜单 ${stats.menus} / 导览 ${stats.loginModules} / i18n key ${stats.i18nKeys} / t() 引用 ${stats.tRefs}`);
   for (const w of warns) console.log('  ⚠ WARN  ' + w);
   for (const e of errors) console.log('  ✗ ERROR ' + e);
-  if (!errors.length) console.log('✓ 全部通过（菜单/导览同步、路由悬挂、i18n key、t() 引用、组件导入）');
+  if (ok) console.log(`✓ 全部通过（菜单/导览同步、路由悬挂、i18n key、t() 引用、组件导入）${STRICT ? '，严格模式' : ''}`);
 }
-process.exit(errors.length ? 1 : 0);
+// 不用 process.exit()：管道下大 JSON 可能未刷新被截断
+process.exitCode = ok ? 0 : 1;

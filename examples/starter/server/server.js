@@ -49,10 +49,16 @@ import createCapabilitiesRouter from './routes/capabilities.js';
 import { createAuditSnapshotService } from './services/audit-snapshot.js';
 import { createRootCauseService } from './services/root-cause.js';
 import { createArchiveService } from './services/audit-archive.js';
+import { createAuditRetentionService } from './services/audit-retention.js';
 import { createConfigAudit } from './services/config-audit.js';
 import { createExportQueue } from './services/export-queue.js';
 import { supportedDrivers } from './services/dialect-ddl.js';
 import { setRuntimeConfig } from './services/runtime-config.js';
+// 接口对接预留：统一出站外部 API 客户端 + Webhook 双向底座
+import { createExternalClient } from './services/external-client.js';
+import { createWebhookInboundRouter } from './services/webhook-dispatcher.js';
+import { createSecrets } from './services/platform.js';
+import { createReadinessService } from './services/readiness.js';
 
 // ⭐ 日志底座：先接管 console（此后所有 console.* 自动落 logs/app.log），再启动目录级轮转。
 // 新增菜单/路由无论用 logger 还是 console，日志都会写进 logs/ 并被自动轮转，无需再改这里。
@@ -92,6 +98,7 @@ const { requireAuth } = createRequireAuth({
     { method: 'POST', path: '/login' },
     { method: 'GET', path: '/captcha' },
     { method: 'GET', path: '/health' },
+    { method: 'GET', path: '/ready' },
     { method: 'GET', path: '/weather' }
   ],
   findUserByUsername: async (username) => {
@@ -135,6 +142,18 @@ const exportQueue = createExportQueue({
   pool, logger: log,
   workDir: path.join(process.cwd(), 'data', 'export-queue'),
 });
+// 出站外部 API 统一客户端：超时/重试/鉴权/审计留痕口径一致
+const externalClient = createExternalClient({ pool, logger: log });
+app.locals.externalClient = externalClient;
+// 审计留存：复用归档服务，定时把超过保留期的快照 gzip 归档后再从主表删除（等保三级 ≥180 天）
+const auditRetention = createAuditRetentionService({
+  auditArchiveService: archive, logger: log,
+  retentionDays: Number(process.env.AUDIT_RETENTION_DAYS) || 180,
+  intervalMs: Number(process.env.AUDIT_RETENTION_INTERVAL_MS) || 24 * 60 * 60 * 1000,
+  enabled: process.env.AUDIT_RETENTION_ENABLED !== 'false',
+});
+auditRetention.start();
+app.locals.auditRetention = auditRetention;
 app.locals.auditSnapshot = auditSnapshot;
 exportQueue.startWorker(5000);
 exportQueue.cleanupExpired();
@@ -158,7 +177,11 @@ app.use(timingMiddleware((rec) => {
     ip: rec.ip, traceId: rec.traceId,
   });
 }));
-app.use(express.json({ limit: '10mb' }));
+// verify 保存原始 body：Webhook 入站需按原始字节验签（解析后的 body 序列化可能与原文不同）
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => { req.rawBody = Buffer.from(buf); },
+}));
 app.use(idempotencyMiddleware());
 app.use(auditContextMiddleware);
 // ⭐ 全留痕（方案A）：网关层自动记录所有写操作，路由无需手动埋点。
@@ -174,6 +197,10 @@ app.get('/api/captcha', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', db: 'up' }));
+
+// 就绪探针：检查 DB 与关键配置，异常返回 503（供 K8s readiness / 发布灰度使用）
+const readiness = createReadinessService({ pool, logger: log });
+app.get('/api/ready', readiness.handler);
 
 // 天气代理：登录页直连国外 API 常被墙，改由服务端转发（Node 18+ 原生 fetch）
 app.get('/api/weather', async (req, res) => {
@@ -286,15 +313,16 @@ setInterval(() => sseBus.heartbeat(), 25_000).unref?.();
 // 运行时 OpenAPI 文档公开可读：提前挂载，避免被 requireAuth 拦截
 app.get('/api/api-docs.json', apiDocsHandler);
 
-// 开放平台示例接口：仅用 API Key 鉴权，必须先于全局 JWT requireAuth 挂载
-app.use(createOpenRouter({ pool }));
+// 开放平台接口：API Key 鉴权 + Webhook 入站验签，必须先于全局 JWT requireAuth 挂载
+const webhookInbound = createWebhookInboundRouter({ pool, secrets: createSecrets(), logger: log });
+app.use(createOpenRouter({ pool, logger: log, webhookRouter: webhookInbound }));
 
 // —— 挂载鉴权：之后的接口都需要 token ——
 app.use('/api', requireAuth);
 
 // 新增能力统一路由（快照回放/根因归因/归档/配置回滚/方言/异步导出）
 app.use('/api', createCapabilitiesRouter({
-  auditSnapshot, rootCause, archive, configAudit, exportQueue,
+  auditSnapshot, rootCause, archive, configAudit, exportQueue, auditRetention, externalClient,
   workDir: path.join(process.cwd(), 'data', 'export-queue'),
   createRootCauseService, rootCauseDeps, supportedDrivers,
 }));

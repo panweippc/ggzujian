@@ -334,6 +334,10 @@ export const capabilitiesApi = {
     api.post('/cap/archive', payload).then((r) => r.data),
   queryArchive: (params?: Record<string, unknown>) => api.get('/cap/archive/query', { params }).then((r) => r.data),
 
+  // 等保三级：审计留存 ≥180 天（策略查询 / 手动执行）
+  auditRetention: () => api.get('/cap/audit-retention').then((r) => r.data),
+  runAuditRetention: (dryRun = false) => api.post('/cap/audit-retention/run', { dryRun }).then((r) => r.data),
+
   // 20 配置变更审计与回滚
   configHistory: (params?: { key?: string; limit?: number }) => api.get('/cap/config-audit', { params }).then((r) => r.data),
   rollbackConfigAudit: (auditId: number, operator?: string) =>
