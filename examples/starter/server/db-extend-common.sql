@@ -175,6 +175,62 @@ INSERT IGNORE INTO base_data (type, code, name, parentCode, sort, remark) VALUES
 ('industry', 'I', '信息传输、软件和信息技术服务业', NULL, 9, '演示基础数据'),
 ('industry', 'I65', '软件和信息技术服务业', 'I', 1, '演示基础数据');
 
+-- 7b) 断点续传：文件秒传摘要 + 上传会话归属（老库幂等补列）
+SET @has_md5 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='file_objects' AND COLUMN_NAME='md5');
+SET @add_md5 = IF(@has_md5=0, 'ALTER TABLE file_objects ADD COLUMN md5 VARCHAR(64) DEFAULT NULL COMMENT ''文件摘要，用于秒传''', 'SELECT 1');
+PREPARE stmt_md5 FROM @add_md5; EXECUTE stmt_md5; DEALLOCATE PREPARE stmt_md5;
+SET @has_fmd5 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='upload_sessions' AND COLUMN_NAME='fileMd5');
+SET @add_fmd5 = IF(@has_fmd5=0, 'ALTER TABLE upload_sessions ADD COLUMN fileMd5 VARCHAR(64) DEFAULT NULL COMMENT ''整文件摘要，用于秒传/校验''', 'SELECT 1');
+PREPARE stmt_fmd5 FROM @add_fmd5; EXECUTE stmt_fmd5; DEALLOCATE PREPARE stmt_fmd5;
+SET @has_uby = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='upload_sessions' AND COLUMN_NAME='uploadedBy');
+SET @add_uby = IF(@has_uby=0, 'ALTER TABLE upload_sessions ADD COLUMN uploadedBy VARCHAR(64) DEFAULT NULL', 'SELECT 1');
+PREPARE stmt_uby FROM @add_uby; EXECUTE stmt_uby; DEALLOCATE PREPARE stmt_uby;
+SET @has_md5_idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='file_objects' AND INDEX_NAME='idx_file_md5');
+SET @add_md5_idx = IF(@has_md5_idx=0, 'CREATE INDEX idx_file_md5 ON file_objects (md5)', 'SELECT 1');
+PREPARE stmt_md5_idx FROM @add_md5_idx; EXECUTE stmt_md5_idx; DEALLOCATE PREPARE stmt_md5_idx;
+
+-- 8b) 用户组织绑定：数据权限与按辖区分发的公共基座
+-- 一个人可绑多个组织：镇账号绑镇 code（展开子孙=全镇），村账号绑村 code（仅本村），
+-- 额外绑其它村 code 即为"跨村查询授权"；grantedBy 记录授权人。
+CREATE TABLE IF NOT EXISTS user_org_bindings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL COMMENT '用户名，对应 users.username',
+  orgType VARCHAR(32) NOT NULL DEFAULT 'organization' COMMENT 'base_data.type: organization/region',
+  orgCode VARCHAR(64) NOT NULL COMMENT '组织/区划编码，对应 base_data.code',
+  isPrimary TINYINT NOT NULL DEFAULT 0 COMMENT '1=主组织',
+  roleInOrg VARCHAR(64) DEFAULT NULL COMMENT '组织内角色（网格员/村书记等，项目自定义）',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1=有效 0=已解除',
+  grantedBy VARCHAR(64) DEFAULT NULL COMMENT '跨村授权人',
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_user_org (username, orgType, orgCode),
+  INDEX idx_org_code (orgType, orgCode)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 8c) 行级数据权限示例表：业务表统一加 org_id（村/社区编码），查询层自动注入过滤
+-- 项目自己建业务表时照此约定加 org_id VARCHAR(64) 并登记到 server.js 的 ORG_SCOPED_TABLES
+CREATE TABLE IF NOT EXISTS scope_demo_records (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  orgId VARCHAR(64) NOT NULL COMMENT '数据所属组织编码（对应 base_data.code）',
+  title VARCHAR(128) NOT NULL,
+  detail VARCHAR(500) DEFAULT NULL,
+  createdBy VARCHAR(64) DEFAULT NULL,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_scope_org (orgId)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 幂等补列：老库业务表加 org_id（示例表本身已含，这里给 notifications 预留数据归属）
+-- 角色成员的组织归属：按辖区动态解析收件人需要（老库幂等补列）
+SET @has_eorg = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='employees' AND COLUMN_NAME='orgId');
+SET @add_eorg = IF(@has_eorg=0, 'ALTER TABLE employees ADD COLUMN orgId VARCHAR(64) DEFAULT NULL COMMENT ''所属组织编码，供辖区收件人解析''', 'SELECT 1');
+PREPARE stmt_eorg FROM @add_eorg; EXECUTE stmt_eorg; DEALLOCATE PREPARE stmt_eorg;
+SET @has_urog = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='user_roles' AND COLUMN_NAME='orgId');
+SET @add_urog = IF(@has_urog=0, 'ALTER TABLE user_roles ADD COLUMN orgId VARCHAR(64) DEFAULT NULL', 'SELECT 1');
+PREPARE stmt_urog FROM @add_urog; EXECUTE stmt_urog; DEALLOCATE PREPARE stmt_urog;
+
+SET @has_norg = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='orgId');
+SET @add_norg = IF(@has_norg=0, 'ALTER TABLE notifications ADD COLUMN orgId VARCHAR(64) DEFAULT NULL COMMENT ''数据所属组织，供按辖区动态分发''', 'SELECT 1');
+PREPARE stmt_norg FROM @add_norg; EXECUTE stmt_norg; DEALLOCATE PREPARE stmt_norg;
+
 -- 9) 回收站：软删记录快照，保留 KEEP_DAYS 天后由定时任务自动清除
 CREATE TABLE IF NOT EXISTS recycle_bin (
   id INT AUTO_INCREMENT PRIMARY KEY,

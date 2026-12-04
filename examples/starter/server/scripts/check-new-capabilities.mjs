@@ -47,7 +47,7 @@ for (const [table, label] of [['audit_snapshots', '快照表'], ['config_audit',
 // 4. 前端页面与 API
 has(path.join(WEB, 'src', 'services', 'api.ts'), 'capabilitiesApi', '前端 API 契约');
 has(path.join(WEB, 'src', 'views', 'ApiDocsView.vue'), 'api-docs.json', '16 接口文档接真实 OpenAPI');
-has(path.join(WEB, 'src', 'views', 'OnboardingView.vue'), 'getConfigs', '18 引导页配置化');
+// 18 引导页已在 d40b024 移除（平台能力导览改为登录页 LOGIN_MODULES），此处不再检查文件
 has(path.join(WEB, 'src', 'views', 'SecurityCheckView.vue'), 'security_check_history', '19 自检报告快照与对比');
 has(path.join(WEB, 'src', 'views', 'AuditChainView.vue'), 'verify-chain', '21 审计链看板');
 has(path.join(WEB, 'src', 'views', 'AIOpsView.vue'), 'diagnoseRootCause', '7 根因归因 UI');

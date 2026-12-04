@@ -36,7 +36,7 @@
     "check:license": "node scripts/check-license.mjs",
     "logs:tail": "node scripts/log-view.mjs tail",
     "logs:verify": "node scripts/check-logs.mjs",
-    "check:extended": "npm run check:api-exposure && npm run check:config-baseline && npm run check:sql-safety && npm run check:coverage && npm run check:sbom && npm run check:data-classification && npm run check:permission-matrix && npm run check:backup-drill && npm run check:complexity && npm run check:unused-deps && npm run check:ts-strict && npm run check:api-contract && npm run check:logs && npm run check:list-order && npm run check:ui-conventions && npm run check:error-codes && npm run check:license && npm run check:audit-retention && npm run check:api-integration && npm run check:menu-sync",
+    "check:extended": "npm run check:api-exposure && npm run check:config-baseline && npm run check:sql-safety && npm run check:coverage && npm run check:sbom && npm run check:data-classification && npm run check:permission-matrix && npm run check:backup-drill && npm run check:complexity && npm run check:unused-deps && npm run check:ts-strict && npm run check:api-contract && npm run check:logs && npm run check:list-order && npm run check:ui-conventions && npm run check:error-codes && npm run check:license && npm run check:audit-retention && npm run check:api-integration && npm run check:menu-sync && npm run check:org-scope && npm run check:resumable-upload && npm run check:row-level-scope && npm run check:org-recipient",
     "check:all": "npm run check:env && npm run check:compat && npm run check:audit && npm run check:secrets && npm run check:extended",
     "gen:ddl": "node scripts/generate-dialect-ddl.mjs",
     "gen:openapi": "node scripts/generate-openapi.mjs",
@@ -48,7 +48,11 @@
     "check:new-capabilities": "node scripts/check-new-capabilities.mjs",
     "check:audit-retention": "node scripts/check-audit-retention.mjs",
     "check:api-integration": "node scripts/check-api-integration.mjs",
-    "check:menu-sync": "node ../scripts/check-consistency.mjs --json"
+    "check:menu-sync": "node ../scripts/check-consistency.mjs --json",
+    "check:org-scope": "node scripts/check-org-scope.mjs",
+    "check:resumable-upload": "node scripts/check-resumable-upload.mjs",
+    "check:row-level-scope": "node scripts/check-row-level-scope.mjs",
+    "check:org-recipient": "node scripts/check-org-recipient.mjs"
   },
   "dependencies": {
     "@panweippc/auth-kit": "file:../../../packages/auth-kit",

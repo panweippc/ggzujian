@@ -24,7 +24,8 @@ import baseDataRouter from './routes/base-data.js';
 import recycleRouter, { purgeExpired } from './routes/recycle.js';
 import auditExtRouter from './routes/audit-ext.js';
 import gatewayExtRouter, { apiDocsHandler, createOpenRouter } from './routes/gateway-ext.js';
-import enterpriseRouter from './routes/enterprise.js';
+import enterpriseRouter, { setResumableUploadService } from './routes/enterprise.js';
+import { createResumableUploadService } from './services/resumable-upload.js';
 import platformRouter from './routes/platform.js';
 import platformOpsRouter from './routes/platform-ops.js';
 import screenRouter from './routes/screen.js';
@@ -65,6 +66,10 @@ import { createExternalClient } from './services/external-client.js';
 import { createWebhookInboundRouter } from './services/webhook-dispatcher.js';
 import { createSecrets } from './services/platform.js';
 import { createReadinessService } from './services/readiness.js';
+// 组织作用域：数据权限 / 按辖区分发的公共基座（fail-closed）
+import { createOrgScopeService } from './services/org-scope.js';
+import { createOrgRouter } from './routes/org.js';
+import { wrapPoolWithScope, scopeStorage } from './services/scope-query.js';
 
 // ⭐ 日志底座：先接管 console（此后所有 console.* 自动落 logs/app.log），再启动目录级轮转。
 // 新增菜单/路由无论用 logger 还是 console，日志都会写进 logs/ 并被自动轮转，无需再改这里。
@@ -121,8 +126,13 @@ const { requireAuth } = createRequireAuth({
 });
 
 const app = express();
+// 需要行级过滤的业务表白名单（这些表必须有 orgId 列）；项目建业务表后在此登记
+const ORG_SCOPED_TABLES = String(process.env.ORG_SCOPED_TABLES || 'scope_demo_records,notifications')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+app.locals.orgScopedTables = ORG_SCOPED_TABLES;
 // 供路由模块共享数据库连接池（qygl 约定：req.app.locals.pool）
-app.locals.pool = pool;
+// 包装为作用域连接池：命中白名单的查询自动注入 org_id IN(可见组织)，业务接口零改动
+app.locals.pool = wrapPoolWithScope(pool, { tables: ORG_SCOPED_TABLES, logger: log });
 app.locals.alert = alert; // 供网关慢接口告警 / 消息中心复用
 app.locals.sessionOps = { kickSession, clearUserSessions }; // 供会话管理 / 改密清会话复用
 
@@ -153,11 +163,16 @@ const archive = createArchiveService({
 const exportQueue = createExportQueue({
   pool, logger: log,
   workDir: path.join(process.cwd(), 'data', 'export-queue'),
+  // 导出继承行级作用域；app.locals.pool 已是包装后的作用域连接池
+  scopeStorage, scopedPool: app.locals.pool,
 });
 // 出站外部 API 统一客户端：超时/重试/鉴权/审计留痕口径一致
 const externalClient = createExternalClient({ pool, logger: log });
 app.locals.externalClient = externalClient;
 // 审计留存：复用归档服务，定时把超过保留期的快照 gzip 归档后再从主表删除（等保三级 ≥180 天）
+// 组织作用域服务：req.orgScope 在鉴权后注入；未绑定组织时可见集合为空（fail-closed）
+const orgScope = createOrgScopeService({ pool, logger: log });
+app.locals.orgScope = orgScope;
 const auditRetention = createAuditRetentionService({
   auditArchiveService: archive, logger: log,
   retentionDays: Number(process.env.AUDIT_RETENTION_DAYS) || 180,
@@ -348,6 +363,8 @@ app.use(createOpenRouter({ pool, logger: log, webhookRouter: webhookInbound }));
 app.use('/api', requireAuth);
 // 在线会话校验：sid 被踢后旧 token 立即 401；节流刷新 lastActiveAt（旧 token 无 sid 时放行）
 app.use('/api', createSessionGuard(pool));
+// 组织作用域注入：给后续所有鉴权路由挂 req.orgScope（查询层自动过滤在第二批接入）
+app.use('/api', orgScope.middleware);
 
 // 主动登出：删除当前 token 对应的会话行（旧 token 无 sid 时静默成功）
 app.post('/api/logout', async (req, res) => {
@@ -376,6 +393,9 @@ app.use('/api', commonRouter);
 // 公共基础数据（组织机构 / 行政区划 / 行业分类）
 app.use('/api', baseDataRouter);
 
+// 组织绑定管理（我的组织 / 绑定与跨村授权）
+app.use('/api', createOrgRouter({ orgScope }));
+
 // 统一文件服务（本地存储 + 对象存储预留适配层）与统一消息通道（B档预留）
 app.use('/api', fileRouter);
 app.use('/api', messageRouter);
@@ -389,6 +409,19 @@ app.use('/api', auditExtRouter);
 
 // 网关运维（Prometheus /metrics 公开；API文档 / 维护模式在 /api 下）
 app.use(gatewayExtRouter);
+
+// 分片上传服务（断点续传/秒传/过期清理）：注入路由并启动定时清理
+const resumableUpload = createResumableUploadService({
+  pool, logger: log,
+  rootDir: path.join(process.cwd(), 'uploads'),
+});
+setResumableUploadService(resumableUpload);
+app.locals.resumableUpload = resumableUpload;
+setInterval(() => {
+  resumableUpload.cleanupExpired(24).then((n) => {
+    if (n) console.log(`[resumable-upload] 清理 ${n} 个过期会话`);
+  }).catch(() => {});
+}, 60 * 60 * 1000).unref?.();
 
 // 业务底座补全（字典多语言 / 消息回执 / 分片上传 / 任务历史 / 数据权限规则）
 app.use('/api', enterpriseRouter);

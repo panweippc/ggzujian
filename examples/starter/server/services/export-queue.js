@@ -122,9 +122,12 @@ function genericTableQuery(params) {
 
 /**
  * 创建导出任务队列。
- * @param {{pool:object, workDir:string, logger?:object, ttlHours?:number, allowedRequesters?:string[]}} options
+ * @param {{pool:object, workDir:string, logger?:object, ttlHours?:number, allowedRequesters?:string[],
+ *          scopeStorage?:object, scopedPool?:object}} options
+ * scopeStorage/scopedPool 可选：传入后 submit 会捕获当前请求的行级作用域快照，
+ * worker 异步执行时恢复该作用域，避免"列表过滤了、导出却全量"的权限绕过（D3）。
  */
-export function createExportQueue({ pool, workDir, logger, ttlHours = 24, allowedRequesters } = {}) {
+export function createExportQueue({ pool, workDir, logger, ttlHours = 24, allowedRequesters, scopeStorage, scopedPool } = {}) {
   if (!workDir) throw new Error('createExportQueue 缺少 workDir');
   if (!pool) throw new Error('createExportQueue 缺少 pool');
   const jobsDir = path.join(workDir, 'jobs');
@@ -191,11 +194,17 @@ export function createExportQueue({ pool, workDir, logger, ttlHours = 24, allowe
       return fail(ERROR_CODES.BAD_REQUEST, '排序方向仅支持 asc / desc');
     }
     const jobId = crypto.randomUUID();
+    // 捕获提交时的行级作用域快照（只存编码与 admin 标记，随任务落盘供 worker 恢复）
+    const liveScope = scopeStorage?.getStore?.();
+    const scopeSnapshot = liveScope
+      ? { codes: liveScope.codes || [], admin: !!liveScope.admin }
+      : null;
     const job = {
       jobId,
       type: String(type),
       params: safeParams,
       requestedBy: String(requestedBy).trim(),
+      scopeSnapshot,
       status: 'queued',
       progress: 0,
       error: null,
@@ -258,7 +267,12 @@ export function createExportQueue({ pool, workDir, logger, ttlHours = 24, allowe
       const { sql, values, columns } = job.type === 'audit-log'
         ? auditLogQuery(job.params || {})
         : genericTableQuery(job.params || {});
-      const rows = await queryRows(pool, sql, values);
+      // 恢复提交时的作用域执行查询：worker 异步脱离请求上下文，必须显式回放
+      const usePool = scopeStorage && scopedPool && job.scopeSnapshot ? scopedPool : pool;
+      const run = () => queryRows(usePool, sql, values);
+      const rows = scopeStorage && job.scopeSnapshot
+        ? await scopeStorage.run(job.scopeSnapshot, run)
+        : await run();
       const content = csvText(rows, columns);
       fs.writeFileSync(resultFile(job.jobId), content, 'utf8');
 

@@ -92,14 +92,18 @@ describe('安全自检 · 结果归一化', () => {
     expect(normalizeResult('sbom', { ok: false, counts: { critical: 1 }, findings: [] }).status).toBe('fail');
   });
 
-it('白名单共 25 项（原 3 项 + 扩展 12 项 + 日志轮转 + 列表倒序 + UI 公共设置 + 错误码一致性 + 进程状态后端 + 新增能力 + 许可证基座 + 审计留存 + 菜单导览 + 接口对接）', () => {
-    expect(CHECK_IDS).toHaveLength(25);
+it('白名单共 29 项（原 3 项 + 扩展 12 项 + 日志轮转 + 列表倒序 + UI 公共设置 + 错误码一致性 + 进程状态后端 + 新增能力 + 许可证基座 + 审计留存 + 菜单导览 + 接口对接 + 组织作用域 + 断点续传 + 行级权限 + 辖区分发）', () => {
+    expect(CHECK_IDS).toHaveLength(29);
     expect(CHECK_IDS).toContain('logs');
     expect(CHECK_IDS).toContain('list-order');
     expect(CHECK_IDS).toContain('ui-conventions');
     expect(CHECK_IDS).toContain('error-codes');
     expect(CHECK_IDS).toContain('menu-sync');
     expect(CHECK_IDS).toContain('api-integration');
+    expect(CHECK_IDS).toContain('org-scope');
+    expect(CHECK_IDS).toContain('resumable-upload');
+    expect(CHECK_IDS).toContain('row-level-scope');
+    expect(CHECK_IDS).toContain('org-recipient');
   });
 
   it('非 JSON / 空输出归一为 error；未登记 id 走通用格式', () => {

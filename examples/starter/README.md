@@ -216,6 +216,15 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - 就绪探针：`/api/ready` 检查 DB 与关键配置，异常返回 503（供 K8s readiness / 发布灰度）；外部依赖连通性不拖慢探针，仍用探测接口手动验证。
 - 双向对接步骤、鉴权示例与错误码见 [docs/接口对接指南.md](../../docs/接口对接指南.md)；真实外部平台联调、网络白名单与生产密钥交接为 manual。
 
+**组织作用域与断点续传（第一批公共基座）**
+- 组织绑定：`user_org_bindings` 支持一人多组织（镇账号绑镇 code 展开全镇、村账号绑村 code 仅本村、额外绑其它村即跨村授权）；`GET /api/org/my-scope` 自查可见组织，管理端 `POST/DELETE /api/org/bindings` 绑定/解绑。`req.orgScope` 在鉴权后注入，未绑定按 fail-closed 返回空集合（管理员显式放行）。**行级过滤自动注入在第二批接入**；具体村镇名录与授权审批流属项目配置。
+- 断点续传：`/api/files/upload/init|status|chunk|complete` 四件套，md5 秒传、分片幂等（重复片不虚增计数）、过期会话定时清理；前端 `web/src/utils/resumable-upload.ts` 提供指数退避重试（300ms→2.4s、4 次、±20% 抖动）与 localStorage 断点记忆，文件服务页可切换「续传」模式。真实弱网与 MinIO/OSS 分片联调为 manual。
+
+**行级数据权限与按辖区分发（第二批，fail-closed）**
+- 自动注入：业务路由继续用 `req.app.locals.pool`（已包装为作用域连接池），命中 `ORG_SCOPED_TABLES`（默认 `scope_demo_records,notifications`）的 SELECT/UPDATE/DELETE 自动追加 `orgId IN(可见组织)`，接口零手写。镇账号绑镇 code 展开全镇、村账号仅本村、多绑即跨村授权；未绑定组织查不到数据（管理员放行）。异步导出在提交时捕获作用域快照，worker 回放，杜绝「列表过滤、导出全量」。`GET /api/org/demo-records` 可验证。
+- 项目接法：业务表加 `orgId VARCHAR(64)` 列并在 `server.js` 的 `ORG_SCOPED_TABLES` 登记即可自动生效。
+- 按辖区分发：`notification_rules.recipients` 支持 `role:网格员@org:{data}`、`role:书记@org:V2`、`user:zhangsan@org:{data}`，`{data}` 由事件数据所属组织替换；桥接器从 `req.orgScope` 透传组织上下文。缺组织上下文或无成员时跳过而不误发全员/admin（fail-closed）；原 `用户名 / role:admin / *` 语法保持兼容。真实角色名录、超期通知策略属项目配置（manual）。
+
 侧边栏「安全自检」页把密钥扫描、冗余代码审查、等保技术项自查集中到一个界面：管理员可勾选执行或「一键执行全部」，并可切换等保二级/三级基线。结果与 CI 门禁使用**同一脚本、同一口径**（页面展示的是脚本的 `--json` 输出），属于按需自查入口，不替代 CI 阻断。
 
 | 接口 | 作用 |
@@ -225,7 +234,7 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 安全边界：仅管理员可调用；检测项 id 走固定白名单，脚本路径与参数不可由请求指定；`execFile` 直接启动 Node 子进程、不经过 shell，杜绝命令注入；每用户+IP 限频、全局单并发、单次超时（按检测项分级）、stderr 不回传；每次执行写操作审计。**生产环境默认关闭**，需显式设置 `SECURITY_UI_ENABLED=true` 才启用；`SECURITY_UI_TIMEOUT_MS` / `SECURITY_UI_RATE_MAX` / `SECURITY_UI_RATE_WINDOW_MS` 可调。页面结果与脚本自查一样，不构成等保测评结论。
 
-**25 项检测清单（页面可勾选执行，CI 自动跑）**
+**29 项检测清单（页面可勾选执行，CI 自动跑）**
 
 | # | 检测项 | 默认口径 |
 |---|---|---|
@@ -254,6 +263,10 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 | 23 | 审计留存≥180天门禁 | AUDIT_RETENTION_DAYS≥180、先归档后 purge、定时启动与看板接线；生产执行结果标人工 |
 | 24 | 菜单导览一致性门禁 | SIDE_MENUS ↔ LOGIN_MODULES、路由悬挂、i18n key、t() 引用；`--strict` 连告警也阻断 |
 | 25 | 接口对接接线门禁 | 出站客户端 / 开放平台 / Webhook 双向接线与配置位；真实外部联调与密钥交接标人工 |
+| 26 | 组织作用域基座门禁 | 用户↔组织绑定 / 树展开 / fail-closed / 上下文与 API 接线；真实村镇名录与授权审批流标人工 |
+| 27 | 断点续传与弱网重试门禁 | init/status/chunk/complete + 秒传 + 幂等计数 + 前端指数退避；真实弱网与对象存储标人工 |
+| 28 | 行级数据权限门禁 | 作用域连接池自动注入 / fail-closed / JOIN 参数补齐 / 导出继承 / 业务表 orgId；项目业务表登记标人工 |
+| 29 | 消息按辖区分发门禁 | role@org / user@org 动态收件人、组织上下文传递、fail-closed 不误发全员；真实角色名录标人工 |
 
 全部脚本零依赖、支持 `--json` / `--strict`，已接入 GitHub Actions 与 Jenkins。前端页面从后端动态读取检测项列表，**新增检测只需在 `security-check.js` 白名单登记并接一行 CI 命令，无需改页面**。`npm run check:extended` 可一次跑齐扩展项，`npm run check:all` 已包含。
 

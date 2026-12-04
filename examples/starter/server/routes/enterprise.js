@@ -7,9 +7,6 @@
  *  - 数据权限规则配置化：/role-data-scopes CRUD
  */
 import express from 'express';
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
 import { writeAudit } from '../middleware/audit.js';
 import { refreshRuntimeConfig } from '../services/runtime-config.js';
 import { adminOnly } from '../middleware/role.js';
@@ -62,77 +59,58 @@ router.get('/messages/:id/read-count', async (req, res) => {
   } catch { res.status(500).json({ success: false, message: '读取失败' }); }
 });
 
-// ========== 文件分片上传（断点续传）==========
-const CHUNK_ROOT = path.join(process.cwd(), 'uploads', '.chunks');
-fs.mkdirSync(CHUNK_ROOT, { recursive: true });
+// ========== 文件分片上传（断点续传 + 秒传 + 弱网幂等）==========
+// 服务实例由 server.js 注入（避免路由文件直接读 process.cwd，便于测试）
+let resumableUpload = null;
+export function setResumableUploadService(svc) { resumableUpload = svc; }
+const uploadSvc = () => resumableUpload;
 
 router.post('/files/upload/init', async (req, res) => {
-  const { fileName, totalChunks, chunkSize, mimeType } = req.body || {};
-  if (!fileName || !totalChunks || !chunkSize) {
-    return res.status(400).json({ success: false, message: 'fileName/totalChunks/chunkSize 必填' });
-  }
-  const uploadId = crypto.randomUUID();
+  const { fileName, totalChunks, chunkSize, mimeType, fileMd5 } = req.body || {};
   try {
-    await poolOf(req).execute(
-      'INSERT INTO upload_sessions (uploadId, fileName, totalChunks, chunkSize, mimeType) VALUES (?,?,?,?,?)',
-      [uploadId, fileName, +totalChunks, +chunkSize, mimeType || null]
-    );
-    fs.mkdirSync(path.join(CHUNK_ROOT, uploadId), { recursive: true });
-    res.json({ success: true, data: { uploadId } });
-  } catch (e) { res.status(500).json({ success: false, message: '初始化失败' }); }
+    const r = await uploadSvc().init({
+      fileName, totalChunks, chunkSize, mimeType, fileMd5,
+      uploadedBy: req.user?.name || req.user?.username || '',
+    });
+    res.json({ success: true, data: r });
+  } catch (e) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-// 单片上传：multipart field = chunk, 参数 uploadId / index（query）
+// 续传状态：断网/刷新后问"哪些分片已有"，这是断点续传的关键
+router.get('/files/upload/status', async (req, res) => {
+  const r = await uploadSvc().status(String(req.query.uploadId || ''));
+  if (!r.ok) return res.status(404).json({ success: false, message: '会话不存在', code: r.code });
+  res.json({ success: true, data: r });
+});
+
+// 单片上传（幂等）：重复传同一片直接成功，天然抗弱网重试
 router.post('/files/upload/chunk', async (req, res) => {
-  // 用内存缓存单片（骨架版）：前端以 base64 body 传 { uploadId, index, data }
   const { uploadId, index, data } = req.body || {};
   if (!uploadId || index === undefined || !data) {
     return res.status(400).json({ success: false, message: 'uploadId/index/data 必填' });
   }
-  const dir = path.join(CHUNK_ROOT, path.basename(uploadId));
-  if (!fs.existsSync(dir)) return res.status(404).json({ success: false, message: '会话不存在' });
   try {
-    fs.writeFileSync(path.join(dir, String(index)), Buffer.from(data, 'base64'));
-    await poolOf(req).execute(
-      'UPDATE upload_sessions SET uploadedChunks = uploadedChunks + 1 WHERE uploadId=?', [uploadId]
-    );
-    res.json({ success: true });
-  } catch (e) { res.status(500).json({ success: false, message: '分片写入失败' }); }
+    const r = await uploadSvc().writeChunk(String(uploadId), index, Buffer.from(data, 'base64'));
+    if (!r.ok) return res.status(r.code === 'NOT_FOUND' ? 404 : 400).json({ success: false, message: '分片失败', code: r.code });
+    res.json({ success: true, data: r });
+  } catch (e) { res.status(500).json({ success: false, message: '分片写入失败：' + e.message }); }
 });
 
 router.post('/files/upload/complete', async (req, res) => {
   const { uploadId } = req.body || {};
   try {
-    const [rows] = await poolOf(req).execute('SELECT * FROM upload_sessions WHERE uploadId=?', [uploadId]);
-    const s = rows[0];
-    if (!s) return res.status(404).json({ success: false, message: '会话不存在' });
-    const dir = path.join(CHUNK_ROOT, path.basename(uploadId));
-    const ext = path.extname(s.fileName).toLowerCase();
-    const finalKey = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`;
-    const dest = path.join(process.cwd(), 'uploads', 'files', finalKey);
-    // 按 index 顺序拼接
-    const out = fs.openSync(dest, 'w');
-    for (let i = 0; i < s.totalChunks; i++) {
-      const f = path.join(dir, String(i));
-      if (fs.existsSync(f)) fs.writeSync(out, fs.readFileSync(f));
+    const r = await uploadSvc().complete(String(uploadId || ''), req.user?.name || req.user?.username || '');
+    if (!r.ok) {
+      const status = r.code === 'NOT_FOUND' ? 404 : r.code === 'INCOMPLETE' ? 409 : 400;
+      return res.status(status).json({ success: false, message: r.message || '合并失败', code: r.code, missing: r.missing });
     }
-    fs.closeSync(out);
-    const size = fs.statSync(dest).size;
-    const url = `/uploads/files/${finalKey}`;
-    await poolOf(req).execute(
-      `INSERT INTO file_objects (objectKey, originalName, mimeType, size, driver, url, uploadedBy, createdAt)
-       VALUES (?,?,?,?,'local',?,?,NOW())`,
-      [finalKey, s.fileName, s.mimeType, size, url, req.user?.name || '']
-    );
-    await poolOf(req).execute(
-      "UPDATE upload_sessions SET status='merged', finalKey=? WHERE uploadId=?", [finalKey, uploadId]
-    );
-    fs.rmSync(dir, { recursive: true, force: true });
-    await writeAudit(poolOf(req), req, {
-      action: 'file_chunk_upload', module: 'file', targetName: s.fileName,
-      detail: `分片上传合并 ${s.fileName} (${size} 字节)`,
-    });
-    res.json({ success: true, data: { objectKey: finalKey, url, size } });
+    if (!r.instant) {
+      await writeAudit(poolOf(req), req, {
+        action: 'file_chunk_upload', module: 'file', targetName: r.objectKey,
+        detail: `分片上传合并 ${r.objectKey} (${r.size} 字节)`,
+      }).catch(() => {});
+    }
+    res.json({ success: true, data: r });
   } catch (e) { res.status(500).json({ success: false, message: '合并失败：' + e.message }); }
 });
 

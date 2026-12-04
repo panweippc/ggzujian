@@ -87,6 +87,10 @@ runs:
         node scripts/check-license.mjs
         node scripts/check-audit-retention.mjs
         node scripts/check-api-integration.mjs
+        node scripts/check-org-scope.mjs
+        node scripts/check-resumable-upload.mjs
+        node scripts/check-row-level-scope.mjs
+        node scripts/check-org-recipient.mjs
         node scripts/check-sbom.mjs --out ../../docs/sbom.json
 
     - name: 多数据库方言静态门禁

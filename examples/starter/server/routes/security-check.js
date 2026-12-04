@@ -165,6 +165,30 @@ export const CHECKS = Object.freeze([
     script: 'check-api-integration.mjs', args: ['--json'],
     result: '静态接线核验；真实外部联调与密钥交接标 manual', timeout: 30000,
   },
+  {
+    id: 'org-scope', name: '组织作用域基座门禁',
+    description: '用户组织绑定表 / 组织树展开 / fail-closed / 上下文中间件与绑定 API 接线核验',
+    script: 'check-org-scope.mjs', args: ['--json'],
+    result: '静态接线核验；真实村镇名录与跨村授权审批流标 manual', timeout: 30000,
+  },
+  {
+    id: 'resumable-upload', name: '断点续传与弱网重试门禁',
+    description: 'init/status/chunk/complete 四件套、秒传、幂等分片计数、前端指数退避与断点记忆核验',
+    script: 'check-resumable-upload.mjs', args: ['--json'],
+    result: '静态接线核验；真实弱网与对象存储分片联调标 manual', timeout: 30000,
+  },
+  {
+    id: 'row-level-scope', name: '行级数据权限门禁',
+    description: '作用域连接池自动注入 / fail-closed / JOIN 参数补齐 / 导出继承 / 业务表 orgId 约定',
+    script: 'check-row-level-scope.mjs', args: ['--json'],
+    result: '静态接线核验；项目业务表登记与真实数据归属标 manual', timeout: 30000,
+  },
+  {
+    id: 'org-recipient', name: '消息按辖区分发门禁',
+    description: 'role@org / user@org 动态收件人、组织上下文传递、fail-closed 不误发全员',
+    script: 'check-org-recipient.mjs', args: ['--json'],
+    result: '静态接线核验；真实角色名录与超期策略配置标 manual', timeout: 30000,
+  },
 ]);
 const BY_ID = new Map(CHECKS.map((c) => [c.id, c]));
 export const CHECK_IDS = [...BY_ID.keys()];

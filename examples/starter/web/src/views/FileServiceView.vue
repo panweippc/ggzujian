@@ -22,6 +22,7 @@
       <!-- 上传区 -->
       <div class="upload-card">
         <el-upload
+          v-if="!resumableMode"
           class="fs-uploader"
           :action="uploadUrl"
           :headers="uploadHeaders"
@@ -32,7 +33,15 @@
         >
           <el-button type="primary" size="small">📤 上传文件</el-button>
         </el-upload>
-        <span class="upload-hint">支持图片 / PDF / Office / 压缩包，单文件最大 {{ maxSizeText }}</span>
+        <el-upload v-else class="fs-uploader" :show-file-list="false" :before-upload="onResumableUpload">
+          <el-button type="primary" size="small">📤 上传文件（断点续传）</el-button>
+        </el-upload>
+        <el-switch v-model="resumableMode" size="small" inline-prompt active-text="续传" inactive-text="普通" />
+        <span class="upload-hint">支持图片 / PDF / Office / 压缩包，单文件最大 {{ maxSizeText }}；续传模式支持弱网重试与秒传</span>
+        <div v-if="uploading" class="upload-progress">
+          <el-progress :percentage="uploadPercent" :status="uploadPercent === 100 ? 'success' : undefined" />
+          <span class="upload-hint">{{ uploadStageText }}</span>
+        </div>
       </div>
 
       <!-- 文件列表 -->
@@ -73,6 +82,7 @@ import { PAGE_SIZE, formatDateTime, formatBytes } from '../utils/ui-defaults';
 import { ElMessage } from 'element-plus';
 import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
+import { resumableUpload } from '../utils/resumable-upload';
 import {
   getFiles, deleteFile, previewFile, downloadFile, getFileDriver, switchFileDriver,
 } from '../services/api';
@@ -89,6 +99,11 @@ const driverReady = computed(() => driverOptions.value.find((d) => d.key === dri
 const uploadUrl = '/api/files/upload';
 const uploadHeaders = computed(() => ({ Authorization: `Bearer ${localStorage.getItem('token') || ''}` }));
 const maxSizeText = '20 MB';
+const resumableMode = ref(true);
+const uploading = ref(false);
+const uploadPercent = ref(0);
+const uploadStageText = ref('');
+const STAGE_TEXT: Record<string, string> = { hashing: '计算摘要…', uploading: '上传中…', merging: '合并中…', done: '完成' };
 
 const fmt = (v: any) => formatDateTime(v);
 const formatSize = (b: number) => (b ? formatBytes(b) : '—');
@@ -131,6 +146,34 @@ function onUploaded(r: any) {
   else ElMessage.error(r.message || '上传失败');
 }
 function onUploadError() { ElMessage.error('上传失败'); }
+
+async function onResumableUpload(file: File) {
+  if (!beforeUpload(file)) return false;
+  uploading.value = true;
+  uploadPercent.value = 0;
+  let saved = false;
+  try {
+    const r: any = await resumableUpload(file, {
+      onProgress: (p) => {
+        uploadPercent.value = p.percent;
+        uploadStageText.value = `${STAGE_TEXT[p.stage] || ''}${p.stage === 'uploading' ? ` ${p.percent}%` : ''}`;
+      },
+    });
+    if (r?.instant) ElMessage.success('秒传成功（命中相同文件）');
+    else ElMessage.success('上传成功');
+    await load();
+    saved = true;
+  } catch (e: any) {
+    // 失败保留断点：下次选同一文件会从 status 续传
+    saved = true;
+    ElMessage.error(`上传中断，已保留断点：${e?.message || '网络异常'}`);
+  } finally {
+    uploading.value = false;
+    // el-upload 以 before-upload 返回 false 阻止自动上传；这里已手动完成，始终返回 false
+    void saved;
+    return false;
+  }
+}
 async function preview(row: any) {
   try { window.open(await previewFile(row.objectKey), '_blank'); }
   catch { ElMessage.error('预览失败'); }
@@ -156,8 +199,10 @@ onMounted(() => { load(); loadDriver(); });
 .fs-body { margin-top: 16px; }
 .fs-tip { background: #eef3ff; border: 1px solid #dbe6ff; color: #4a5a78; border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
 .fs-tip code { background: #fff; color: #667eea; padding: 1px 5px; border-radius: 3px; }
-.upload-card { display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(16,42,82,.07); }
+.upload-card { display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(16,42,82,.07); flex-wrap: wrap; }
 .upload-hint { font-size: 12px; color: #909399; }
+.upload-progress { width: 100%; display: flex; align-items: center; gap: 12px; }
+.upload-progress .el-progress { flex: 1; }
 .file-card { background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 1px 4px rgba(16,42,82,.07); }
 .pagination-bar { display: flex; justify-content: center; padding: 16px; }
 </style>

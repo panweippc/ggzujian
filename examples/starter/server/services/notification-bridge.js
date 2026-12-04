@@ -10,6 +10,7 @@
  */
 import { sendMessage } from './message-channels.js';
 import { sseBus } from './sse-bus.js';
+import { resolveRecipientsByOrg, resolveEventOrg } from './recipient-resolver.js';
 
 const SELF_MODULES = new Set(['message', 'notification', 'notification_rule', 'audit']);
 const NOISE_ACTIONS = new Set(['read', 'heartbeat']);
@@ -52,45 +53,9 @@ function render(tpl, ctx) {
   return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (ctx[k] != null ? String(ctx[k]) : ''));
 }
 
-/** 解析接收人：role:xxx 展开为角色下所有用户；'*' 广播；其余视为用户名 */
-async function resolveRecipients(pool, raw) {
-  const items = String(raw || '*').split(',').map((s) => s.trim()).filter(Boolean);
-  const users = new Set();
-  let broadcast = false;
-  for (const item of items) {
-    if (item === '*') { broadcast = true; continue; }
-    if (item.startsWith('role:')) {
-      const role = item.slice(5);
-      try {
-        // 本底座：employees.roleId 单字段关联 roles，users.username 对应 employees.name
-        const [rows] = await pool.execute(
-          `SELECT e.name AS username FROM employees e
-           JOIN roles r ON r.id = e.roleId
-           WHERE r.name = ? OR r.code = ?`,
-          [role, role]
-        );
-        for (const r of rows) users.add(r.username);
-      } catch {
-        // 兼容多对多角色模型的其它项目
-        try {
-          const [rows2] = await pool.execute(
-            `SELECT ur.username FROM user_roles ur
-             JOIN roles r ON r.id = ur.roleId
-             WHERE r.name = ? OR r.code = ?`,
-            [role, role]
-          );
-          for (const r of rows2) users.add(r.username);
-        } catch { /* 无关联表时静默跳过 */ }
-      }
-      if (!users.size) {
-        // 兜底：找不到角色成员时发给 admin，保证通知不丢
-        users.add('admin');
-      }
-      continue;
-    }
-    users.add(item);
-  }
-  return { broadcast, users: [...users] };
+/** 解析接收人：委托给按辖区动态解析模块（兼容原用户名 / role:xxx / * 语法） */
+async function resolveRecipients(pool, raw, ctx = {}) {
+  return resolveRecipientsByOrg(pool, raw, ctx);
 }
 
 /**
@@ -122,9 +87,16 @@ export async function bridgeAuditEvent(pool, evt = {}) {
     bizId: evt.bizId || '',
     resultStatus: '',
   };
-  const recipients = await resolveRecipients(pool, chosen[0].recipients);
+  const eventOrg = resolveEventOrg(evt);
+  const recipients = await resolveRecipients(pool, chosen[0].recipients, {
+    eventOrg, operatorOrg: evt.operatorOrg || null,
+  });
+  if (recipients.skipped?.length) {
+    console.warn('[notification-bridge] 辖区收件人跳过:', recipients.skipped.join('; '));
+  }
   const targets = recipients.broadcast ? ['*'] : recipients.users;
-  if (!targets.length) return { skipped: 'no_recipient' };
+  // fail-closed：辖区表达式无收件人时不兜底发 admin（避免跨辖区泄露），直接跳过
+  if (!targets.length) return { skipped: 'no_recipient', reason: recipients.skipped };
 
   const channels = String(chosen[0].channels || 'inapp').split(',').map((s) => s.trim()).filter(Boolean);
   const title = render(chosen[0].titleTemplate, ctx);
@@ -178,6 +150,9 @@ export function notifyFromAudit(req, fields) {
       username: fields.username,
       detail: fields.detail,
       bizId: fields.bizId || fields.targetId || undefined,
+      // 数据所属组织：优先业务显式传入，其次取当前请求的组织上下文（供按辖区动态分发）
+      orgId: fields.orgId || req?.orgScope?.primaryCode || undefined,
+      orgScope: req?.orgScope,
     };
     Promise.resolve(bridgeAuditEvent(pool, evt)).catch(() => {});
   } catch { /* 通知钩子异常绝不影响审计 */ }

@@ -30,6 +30,8 @@ const BUSINESS_ORDER = [
   { re: /enterprise\.js:\d+.*role_data_scope_rules ORDER BY role/, why: '数据范围规则按角色名分组' },
   { re: /platform\.js:\d+.*data_classification ORDER BY tableName,columnName/, why: '数据分级按表名列名展示' },
   { re: /recycle\.js:\d+.*ORDER BY module/, why: '回收站模块筛选项按名称' },
+  { re: /screen\.js:\d+.*screen_widgets.*ORDER BY sort,id/, why: '大屏组件按布局顺序（sort）展示' },
+  { re: /notification-rules\.js:\d+.*ORDER BY sort, id/, why: '通知规则按优先级 sort 展示' },
 ];
 
 const isBusiness = (loc) => BUSINESS_ORDER.find((b) => b.re.test(loc));

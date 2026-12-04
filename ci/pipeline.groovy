@@ -83,6 +83,10 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-license.mjs'
             sh 'node scripts/check-audit-retention.mjs'
             sh 'node scripts/check-api-integration.mjs'
+            sh 'node scripts/check-org-scope.mjs'
+            sh 'node scripts/check-resumable-upload.mjs'
+            sh 'node scripts/check-row-level-scope.mjs'
+            sh 'node scripts/check-org-recipient.mjs'
             sh 'node scripts/check-sbom.mjs --out ../../docs/sbom.json'
           }
         }
