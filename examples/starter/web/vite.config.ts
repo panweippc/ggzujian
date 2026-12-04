@@ -69,9 +69,9 @@ export default defineConfig(async () => {
       strictPort: false,
       proxy: {
         '/api': {
-          target: 'http://127.0.0.1:3011',
+          // 启动与每次请求都从 server/.runtime-port.json 动态读取后端端口，杜绝硬编码 3011
+          target: `http://127.0.0.1:${readBackendPort()}`,
           changeOrigin: true,
-          // 每次请求动态读取后端实际端口，后端顺延后前端无需重启
           router: () => `http://127.0.0.1:${readBackendPort()}`,
         },
       },
