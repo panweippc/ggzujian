@@ -3,7 +3,7 @@
   <GlobalSearchModal />
   <RecycleBinDrawer v-if="route.name !== 'login'" />
   <BackToTop v-if="route.name !== 'login'" />
-  <AiAssistant v-if="route.name !== 'login' && route.name !== 'onboarding'" />
+  <AiAssistant v-if="route.name !== 'login'" />
 </template>
 
 <script setup lang="ts">

@@ -36,10 +36,22 @@ function authFromQuery(verifyToken) {
   };
 }
 
-/** 创建 SSE 路由时注入 verifyToken（避免在模块顶层依赖 server.js 的 security 实例） */
-export function createSseRouter(verifyToken) {
+/** 创建 SSE 路由时注入 verifyToken 与大屏推送调度器（避免在模块顶层依赖 server.js 的 security 实例） */
+export function createSseRouter(verifyToken, screenPush) {
   const r = express.Router();
   const guard = authFromQuery(verifyToken);
+
+  /**
+   * 大屏订阅声明：投屏页打开时调一次，告诉调度器该屏有人看，才开始跑 SQL。
+   * 不建立长连接——screen 事件仍走 /sse/notifications 的同一连接。
+   * 前端按 refreshMs/2 定时 touch，离屏或超时后自动停止取数。
+   */
+  r.post('/sse/screen-subscribe', guard, (req, res) => {
+    const code = String(req.body?.code || req.query.code || '').slice(0, 64);
+    if (!code) return res.status(400).json({ success: false, message: '缺少大屏编码' });
+    screenPush?.touch(code);
+    res.json({ success: true, data: { code, at: Date.now() } });
+  });
 
   r.get('/sse/notifications', guard, (req, res) => {
     const username = req.user?.username || req.user?.name || '';

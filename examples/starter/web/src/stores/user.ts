@@ -1,6 +1,6 @@
 /** 用户会话 store：账号信息 + RBAC 权限上下文 */
 import { defineStore } from 'pinia';
-import { getMyPermissions, type MyPermissions } from '../services/api';
+import { getMyPermissions, logoutApi, type MyPermissions } from '../services/api';
 
 const DEFAULT_PERMS: MyPermissions = {
   isAdmin: false, role: '', roleName: '', menus: [], buttons: [], dataScope: 'self', department: ''
@@ -63,6 +63,8 @@ export const useUserStore = defineStore('user', {
       return p.isAdmin || p.buttons.includes('*') || p.buttons.includes(buttonKey);
     },
     logout() {
+      // 通知后端删除当前会话（fire-and-forget，不阻塞前端退出）
+      logoutApi();
       this.token = '';
       this.username = '';
       this.role = '';

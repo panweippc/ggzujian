@@ -35,6 +35,8 @@ export const LOGIN_MODULES = [
   { name: '安全自检', bg: 'rgba(100,116,139,.15)', icon: ICON('<path d="M12 3l8 3v6c0 4.4-3.2 7.9-8 9-4.8-1.1-8-4.6-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', '#475569') },
   { name: '审计链看板', bg: 'rgba(20,184,166,.15)', icon: ICON('<path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/><path d="M18 15v-2"/>', '#0d9488') },
   { name: '导出任务中心', bg: 'rgba(249,115,22,.15)', icon: ICON('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>', '#ea580c') },
+  { name: '数据大屏配置', bg: 'rgba(56,189,248,.15)', icon: ICON('<path d="M3 20V10M9 20V4M15 20v-7M21 20H2"/>', '#38bdf8') },
+  { name: '通知规则', bg: 'rgba(239,68,68,.14)', icon: ICON('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>', '#dc2626') },
 ];
 
 // ============ 登录页每日寄语（按年内天数取模轮播）============
@@ -77,6 +79,8 @@ export const SIDE_MENUS = [
   { id: 19, name: '安全自检', path: '/security-check', icon: 'key' },
   { id: 20, name: '审计链看板', path: '/audit-chain', icon: 'clipboard' },
   { id: 21, name: '导出任务中心', path: '/export-center', icon: 'folder' },
+  { id: 22, name: '数据大屏配置', path: '/screen-manage', icon: 'bar-chart' },
+  { id: 23, name: '通知规则', path: '/notification-rules', icon: 'bell' },
 ];
 
 // ============ 系统管理 - Tab 配置 ============
@@ -179,5 +183,7 @@ export const NOTIFICATION_TYPES: Record<string, { label: string; icon: string; c
   user:     { label: '用户',   icon: '👤', color: '#7c3aed' },
   security: { label: '安全',   icon: '🔐', color: '#dc2626' },
   approve:  { label: '审批',   icon: '✅', color: '#ea580c' },
+  announcement: { label: '公告', icon: '📢', color: '#0891b2' },
+  result:   { label: '结果',   icon: '📤', color: '#16a34a' },
 };
 export const NOTIFICATION_DEFAULT = { label: '通知', icon: '🔔', color: '#909399' };

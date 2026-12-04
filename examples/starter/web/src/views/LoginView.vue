@@ -281,8 +281,7 @@ const handleLogin = async () => {
     const res = await login({ ...loginForm, captchaToken: captchaToken.value });
     if (res.success && res.data?.token) {
       userStore.setSession(res.data);
-      // 首次登录（未看过引导）跳新手引导页
-      router.push(localStorage.getItem('onboarding-done') === '1' ? '/' : '/onboarding');
+      router.push('/');
     } else {
       ElMessage.error(res.message || '用户名或密码错误');
       loginForm.captcha = '';

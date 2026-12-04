@@ -108,8 +108,39 @@ export interface NotificationItem {
   content: string;
   link: string | null;
   isRead: number;
+  sourceModule: string | null;
+  sourceAction: string | null;
+  bizId: string | null;
+  originator: string | null;
+  expectResult: number;
+  resultStatus: string | null;
+  resultDetail: string | null;
+  resultAt: string | null;
   createdAt: string;
 }
+export interface NotificationRule {
+  id: number;
+  code: string;
+  name: string;
+  module: string;
+  action: string;
+  recipients: string;
+  channels: string;
+  type: string;
+  titleTemplate: string;
+  contentTemplate: string | null;
+  link: string | null;
+  needResult: number;
+  status: number;
+  sort: number;
+}
+export const getNotificationRules = () => api.get('/notification-rules').then((r) => r.data);
+export const createNotificationRule = (form: Partial<NotificationRule>) => api.post('/notification-rules', form).then((r) => r.data);
+export const updateNotificationRule = (id: number, form: Partial<NotificationRule>) => api.put(`/notification-rules/${id}`, form).then((r) => r.data);
+export const deleteNotificationRule = (id: number) => api.delete(`/notification-rules/${id}`).then((r) => r.data);
+export const submitNotificationResult = (payload: { bizId?: string; notificationId?: number; resultStatus: string; resultDetail?: string; notifyOriginator?: boolean }) =>
+  api.post('/notifications/result', payload).then((r) => r.data);
+export const getPendingResults = () => api.get('/notifications/pending-results').then((r) => r.data);
 export const getNotifications = (limit = 50) =>
   api.get('/notifications', { params: { limit } }).then((r) => ({
     success: r.data.success,
@@ -179,6 +210,7 @@ export const previewCron = (cron: string) => api.post('/cron/preview', { cron })
 export interface UserSession { id: number; username: string; tokenVersion: number; ipAddress: string | null; userAgent: string | null; loginAt: string; lastActiveAt: string }
 export const getSessions = () => api.get('/sessions').then((r) => r.data);
 export const kickSession = (id: number) => api.delete(`/sessions/${id}`).then((r) => r.data);
+export const logoutApi = () => api.post('/logout').catch(() => undefined);
 
 // ===== IP 白名单 =====
 export interface IpEntry { id: number; ip: string; remark: string | null; createdAt: string }
@@ -259,6 +291,22 @@ export const platformApi = {
   saveEtl: (form: any) => api.post('/etl', form).then((r) => r.data),
   apiKeys: () => api.get('/api-keys').then((r) => r.data),
   createApiKey: (form: any) => api.post('/api-keys', form).then((r) => r.data),
+};
+
+// ===== 数据大屏（配置驱动）=====
+export const screenApi = {
+  list: () => api.get('/screens').then((r) => r.data),
+  get: (code: string) => api.get(`/screens/${code}`).then((r) => r.data),
+  data: (code: string) => api.get(`/screens/${code}/data`).then((r) => r.data),
+  create: (form: any) => api.post('/screens', form).then((r) => r.data),
+  update: (code: string, form: any) => api.put(`/screens/${code}`, form).then((r) => r.data),
+  remove: (code: string) => api.delete(`/screens/${code}`).then((r) => r.data),
+  saveWidgets: (code: string, widgets: any[]) => api.post(`/screens/${code}/widgets`, { widgets }).then((r) => r.data),
+  // SSE 订阅在 requireAuth 之前，需用 query token 鉴权（与 EventSource 一致）
+  subscribe: (code: string) => {
+    const token = tokenStore.getToken();
+    return api.post(`/sse/screen-subscribe?token=${encodeURIComponent(token || '')}`, { code }).then((r) => r.data);
+  },
 };
 
 // ===== 稳定性 / 可观测 / AI =====

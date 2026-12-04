@@ -236,6 +236,66 @@ INSERT IGNORE INTO notifications (id, recipient, type, title, content, link, isR
 (1, '*', 'system', '欢迎使用管理系统骨架', '这是一条全员广播通知。消息中心已接入后端，可在系统管理触发操作产生新通知。', '/', 0, NOW()),
 (2, '*', 'backup', '数据备份功能已就绪', '系统管理 - 数据备份可创建/下载/恢复数据库备份，操作后会自动推送通知。', '/system', 0, NOW());
 
+-- ============ 通知规则：任意菜单的业务动作统一回传消息中心 ============
+-- 桥接器在 writeAudit 出口按 (module, action) 匹配规则，命中即多渠道发送 + SSE 推送。
+-- module/action 支持 '*' 通配；recipients 支持用户名 / role:角色名 / *（全员广播）。
+CREATE TABLE IF NOT EXISTS notification_rules (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(64) NOT NULL UNIQUE COMMENT '规则编码',
+  name VARCHAR(128) NOT NULL COMMENT '规则名称',
+  module VARCHAR(64) NOT NULL DEFAULT '*' COMMENT '审计模块，对应 writeAudit 的 module，* 通配',
+  action VARCHAR(64) NOT NULL DEFAULT '*' COMMENT '审计动作 create/update/delete/approve，* 通配',
+  recipients VARCHAR(500) NOT NULL DEFAULT '*' COMMENT '接收人，逗号分隔：用户名 / role:admin / *',
+  channels VARCHAR(200) NOT NULL DEFAULT 'inapp' COMMENT '发送通道，逗号分隔：inapp/email/sms/wechat',
+  type VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT '通知类型，对应前端 NOTIFICATION_TYPES',
+  titleTemplate VARCHAR(255) NOT NULL DEFAULT '{name}' COMMENT '标题模板，占位符见 notification-bridge',
+  contentTemplate VARCHAR(1000) DEFAULT NULL COMMENT '内容模板',
+  link VARCHAR(255) DEFAULT NULL COMMENT '点击跳转路由',
+  needResult TINYINT NOT NULL DEFAULT 0 COMMENT '1=该动作需业务结果回传，生成待回传通知',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  sort INT NOT NULL DEFAULT 0,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_rule_match (module, action, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- notifications 结果回传字段（幂等补列，老库可重复执行）
+SET @nc1 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='sourceModule');
+SET @na1 = IF(@nc1=0, 'ALTER TABLE notifications ADD COLUMN sourceModule VARCHAR(64) DEFAULT NULL COMMENT ''来源模块''', 'SELECT 1');
+PREPARE stmt_nc1 FROM @na1; EXECUTE stmt_nc1; DEALLOCATE PREPARE stmt_nc1;
+SET @nc2 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='sourceAction');
+SET @na2 = IF(@nc2=0, 'ALTER TABLE notifications ADD COLUMN sourceAction VARCHAR(64) DEFAULT NULL COMMENT ''来源动作''', 'SELECT 1');
+PREPARE stmt_nc2 FROM @na2; EXECUTE stmt_nc2; DEALLOCATE PREPARE stmt_nc2;
+SET @nc3 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='bizId');
+SET @na3 = IF(@nc3=0, 'ALTER TABLE notifications ADD COLUMN bizId VARCHAR(64) DEFAULT NULL COMMENT ''业务主键，用于结果回传''', 'SELECT 1');
+PREPARE stmt_nc3 FROM @na3; EXECUTE stmt_nc3; DEALLOCATE PREPARE stmt_nc3;
+SET @nc8 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='originator');
+SET @na8 = IF(@nc8=0, 'ALTER TABLE notifications ADD COLUMN originator VARCHAR(64) DEFAULT NULL COMMENT ''触发业务的用户，用于结果回传''', 'SELECT 1');
+PREPARE stmt_nc8 FROM @na8; EXECUTE stmt_nc8; DEALLOCATE PREPARE stmt_nc8;
+SET @nc4 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='expectResult');
+SET @na4 = IF(@nc4=0, 'ALTER TABLE notifications ADD COLUMN expectResult TINYINT NOT NULL DEFAULT 0 COMMENT ''1=等待业务结果回传''', 'SELECT 1');
+PREPARE stmt_nc4 FROM @na4; EXECUTE stmt_nc4; DEALLOCATE PREPARE stmt_nc4;
+SET @nc5 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultStatus');
+SET @na5 = IF(@nc5=0, 'ALTER TABLE notifications ADD COLUMN resultStatus VARCHAR(32) DEFAULT NULL COMMENT ''回传结果 success/fail/pending''', 'SELECT 1');
+PREPARE stmt_nc5 FROM @na5; EXECUTE stmt_nc5; DEALLOCATE PREPARE stmt_nc5;
+SET @nc6 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultDetail');
+SET @na6 = IF(@nc6=0, 'ALTER TABLE notifications ADD COLUMN resultDetail VARCHAR(500) DEFAULT NULL COMMENT ''结果说明''', 'SELECT 1');
+PREPARE stmt_nc6 FROM @na6; EXECUTE stmt_nc6; DEALLOCATE PREPARE stmt_nc6;
+SET @nc7 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultAt');
+SET @na7 = IF(@nc7=0, 'ALTER TABLE notifications ADD COLUMN resultAt DATETIME DEFAULT NULL COMMENT ''结果回传时间''', 'SELECT 1');
+PREPARE stmt_nc7 FROM @na7; EXECUTE stmt_nc7; DEALLOCATE PREPARE stmt_nc7;
+SET @has_biz_idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notif_biz');
+SET @add_biz_idx = IF(@has_biz_idx=0, 'CREATE INDEX idx_notif_biz ON notifications (bizId)', 'SELECT 1');
+PREPARE stmt_biz_idx FROM @add_biz_idx; EXECUTE stmt_biz_idx; DEALLOCATE PREPARE stmt_biz_idx;
+
+-- 预置规则：覆盖所有菜单的通用规则 + 公告/审批示例（needResult）
+INSERT IGNORE INTO notification_rules (code, name, module, action, recipients, channels, type, titleTemplate, contentTemplate, link, needResult, sort) VALUES
+('global_create', '任意菜单-新增', '*', 'create', 'role:admin', 'inapp', 'system', '【{module}】新增了 {target}', '操作人 {operator} 在 {module} 模块新增了一条记录：{target}。请知悉。', NULL, 0, 100),
+('global_update', '任意菜单-修改', '*', 'update', 'role:admin', 'inapp', 'system', '【{module}】修改了 {target}', '操作人 {operator} 更新了 {module} 模块的记录：{target}。', NULL, 0, 101),
+('global_delete', '任意菜单-删除', '*', 'delete', 'role:admin', 'inapp', 'security', '【{module}】删除了 {target}', '操作人 {operator} 删除了 {module} 模块的记录：{target}，请核实。', NULL, 0, 102),
+('announcement_publish', '公告管理-发布需回传', 'announcement', 'create', '*', 'inapp,email', 'system', '【公告发布】{target}', '操作人 {operator} 发布了公告：{target}。请查看并完成确认。', '/messages', 1, 10),
+('approval_submit', 'OA审批-提交需回传', 'approval', 'create', 'role:admin', 'inapp', 'approve', '【审批待办】{target}', '操作人 {operator} 提交了审批：{target}，请及时办理并回传结果。', '/messages', 1, 11),
+('approval_decide', 'OA审批-办结', 'approval', 'approve', '*', 'inapp', 'approve', '【审批结果】{target}', '审批 {target} 已办结，结果：{resultStatus}。', '/messages', 0, 12);
+
 -- ============ 以下来自 db-extend-common.sql ============
 -- ============================================================
 -- 公共组件扩展表（骨架自带，随代码走；导入一次即可，全部幂等）
@@ -731,6 +791,89 @@ INSERT IGNORE INTO data_classification (tableName, columnName, level, maskRule, 
 INSERT IGNORE INTO ai_inspect_rules (name, ruleType, config) VALUES
 ('登录失败突增', 'log', JSON_OBJECT('action','login_fail','threshold',10,'windowMinutes',5)),
 ('慢接口堆积', 'anomaly', JSON_OBJECT('metric','slow_request','threshold',20,'windowMinutes',10));
+
+-- ---------- 数据大屏（配置驱动）----------
+CREATE TABLE IF NOT EXISTS screen_configs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(64) NOT NULL UNIQUE COMMENT '大屏编码',
+  name VARCHAR(128) NOT NULL COMMENT '大屏名称',
+  title VARCHAR(200) DEFAULT '' COMMENT '屏顶标题',
+  theme VARCHAR(32) DEFAULT 'tech-dark' COMMENT '主题',
+  width INT DEFAULT 1920 COMMENT '基准画布宽',
+  height INT DEFAULT 1080 COMMENT '基准画布高',
+  refreshMs INT DEFAULT 1000 COMMENT '刷新间隔毫秒',
+  status TINYINT DEFAULT 1 COMMENT '1启用 0停用',
+  createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS screen_widgets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  screenCode VARCHAR(64) NOT NULL COMMENT '所属大屏编码',
+  type VARCHAR(20) NOT NULL DEFAULT 'kpi' COMMENT 'kpi/line/bar/pie/table',
+  title VARCHAR(128) DEFAULT '' COMMENT '组件标题',
+  reportCode VARCHAR(64) NOT NULL COMMENT '绑定的报表定义编码',
+  x INT DEFAULT 0 COMMENT '栅格起始列(0-23)',
+  y INT DEFAULT 0 COMMENT '栅格起始行',
+  w INT DEFAULT 6 COMMENT '占列数',
+  h INT DEFAULT 4 COMMENT '占行数',
+  options TEXT COMMENT 'JSON: {xField,yField,unit,color,precision,decimals}',
+  sort INT DEFAULT 0 COMMENT '排序',
+  status TINYINT DEFAULT 1 COMMENT '1显示 0隐藏',
+  createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_screen_widgets_code (screenCode)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 示例大屏：复用底座报表，KPI 用两条只读计数报表
+INSERT IGNORE INTO report_definitions (code, name, type, chartType, sqlTemplate, description) VALUES
+('screen_user_total', '用户总数', 'chart', 'kpi', 'SELECT COUNT(*) value FROM users', '大屏KPI-用户数'),
+('screen_log_total', '日志总数', 'chart', 'kpi', 'SELECT COUNT(*) value FROM operation_logs', '大屏KPI-日志数');
+
+INSERT IGNORE INTO screen_configs (code, name, title, theme, width, height, refreshMs, status) VALUES
+('demo-overview', '示例数据大屏', '运行总览 · 实时监控', 'tech-dark', 1920, 1080, 1000, 1);
+
+INSERT IGNORE INTO screen_widgets (screenCode, type, title, reportCode, x, y, w, h, options, sort, status) VALUES
+('demo-overview','kpi','用户总数','screen_user_total',0,0,6,4,'{"valueField":"value","unit":"人","color":"#38bdf8","trend":12.5}',1,1),
+('demo-overview','kpi','日志总量','screen_log_total',6,0,6,4,'{"valueField":"value","unit":"条","color":"#a78bfa"}',2,1),
+('demo-overview','kpi','在线会话','screen_online_now',12,0,6,4,'{"valueField":"value","unit":"个","color":"#34d399"}',3,1),
+('demo-overview','kpi','今日操作','screen_action_today',18,0,6,4,'{"valueField":"value","unit":"次","color":"#fbbf24"}',4,1),
+('demo-overview','line','登录趋势','login_trend',0,4,14,8,'{"xField":"d","yField":"c","color":"#38bdf8"}',5,1),
+('demo-overview','pie','操作类型分布','action_dist',14,4,10,8,'{"xField":"action","yField":"c"}',6,1),
+('demo-overview','bar','操作次数排行','action_dist',0,12,24,8,'{"xField":"action","yField":"c","color":"#818cf8"}',7,1);
+
+-- ---------- 数据大屏：三套内置模板 ----------
+-- 主题：tech-dark 深空科技蓝 / neon-purple 暗夜霓虹紫 / light-business 浅色商务
+INSERT IGNORE INTO report_definitions (code, name, type, chartType, sqlTemplate, description) VALUES
+('screen_user_new_today', '今日新增用户', 'chart', 'kpi', 'SELECT COUNT(*) value FROM users WHERE DATE(created_at)=CURDATE()', '大屏KPI-今日新用户'),
+('screen_action_today', '今日操作', 'chart', 'kpi', 'SELECT COUNT(*) value FROM operation_logs WHERE DATE(createdAt)=CURDATE()', '大屏KPI-今日操作'),
+('screen_online_now', '当前在线会话', 'chart', 'kpi', 'SELECT COUNT(*) value FROM user_sessions', '大屏KPI-在线会话'),
+('screen_slow_api', '慢接口数', 'chart', 'kpi', 'SELECT COUNT(*) value FROM operation_logs WHERE durationMs>1000', '大屏KPI-慢接口'),
+('screen_action_by_module', '模块操作分布', 'chart', 'bar', 'SELECT module, COUNT(*) c FROM operation_logs GROUP BY module ORDER BY c DESC', '按模块统计操作'),
+('screen_user_growth', '用户增长趋势', 'chart', 'line', 'SELECT DATE(created_at) d, COUNT(*) c FROM users GROUP BY DATE(created_at) ORDER BY d', '按天累计新用户'),
+('screen_action_hour', '今日操作时段', 'chart', 'bar', 'SELECT HOUR(createdAt) h, COUNT(*) c FROM operation_logs WHERE DATE(createdAt)=CURDATE() GROUP BY HOUR(createdAt) ORDER BY h', '按小时统计今日操作'),
+('screen_login_user_dist', '登录用户排行', 'chart', 'pie', 'SELECT username, COUNT(*) c FROM operation_logs WHERE action=\'login\' GROUP BY username ORDER BY c DESC LIMIT 8', '登录活跃用户占比');
+
+INSERT IGNORE INTO screen_configs (code, name, title, theme, width, height, refreshMs, status) VALUES
+('demo-growth', '用户增长大屏', '用户增长 · 用户维度分析', 'neon-purple', 1920, 1080, 1000, 1),
+('demo-monitor', '系统监控大屏', '系统监控 · 运行状态', 'light-business', 1920, 1080, 2000, 1);
+
+INSERT IGNORE INTO screen_widgets (screenCode, type, title, reportCode, x, y, w, h, options, sort, status) VALUES
+-- 用户增长（暗夜霓虹紫）
+('demo-growth','kpi','用户总数','screen_user_total',0,0,6,4,'{"valueField":"value","unit":"人","color":"#c084fc","trend":12.5}',1,1),
+('demo-growth','kpi','今日新增','screen_user_new_today',6,0,6,4,'{"valueField":"value","unit":"人","color":"#f472b6","trend":8.2}',2,1),
+('demo-growth','kpi','今日登录','screen_action_today',12,0,6,4,'{"valueField":"value","unit":"次","color":"#22d3ee"}',3,1),
+('demo-growth','kpi','在线会话','screen_online_now',18,0,6,4,'{"valueField":"value","unit":"个","color":"#34d399"}',4,1),
+('demo-growth','line','用户增长趋势','screen_user_growth',0,4,16,8,'{"xField":"d","yField":"c","color":"#c084fc"}',5,1),
+('demo-growth','pie','登录用户排行','screen_login_user_dist',16,4,8,8,'{"xField":"username","yField":"c"}',6,1),
+('demo-growth','bar','模块操作分布','screen_action_by_module',0,12,24,8,'{"xField":"module","yField":"c","color":"#f472b6"}',7,1),
+-- 系统监控（浅色商务）
+('demo-monitor','kpi','今日操作','screen_action_today',0,0,6,4,'{"valueField":"value","unit":"次","color":"#2563eb"}',1,1),
+('demo-monitor','kpi','在线会话','screen_online_now',6,0,6,4,'{"valueField":"value","unit":"个","color":"#0891b2"}',2,1),
+('demo-monitor','kpi','慢接口','screen_slow_api',12,0,6,4,'{"valueField":"value","unit":"个","color":"#d97706"}',3,1),
+('demo-monitor','kpi','日志总量','screen_log_total',18,0,6,4,'{"valueField":"value","unit":"条","color":"#059669"}',4,1),
+('demo-monitor','bar','今日操作时段','screen_action_hour',0,4,14,8,'{"xField":"h","yField":"c","color":"#2563eb"}',5,1),
+('demo-monitor','pie','操作类型分布','action_dist',14,4,10,8,'{"xField":"action","yField":"c"}',6,1),
+('demo-monitor','line','登录趋势','login_trend',0,12,24,8,'{"xField":"d","yField":"c","color":"#0891b2"}',7,1);
 
 SELECT 'db-extend-platform.sql applied' AS result;
 

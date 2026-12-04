@@ -659,6 +659,8 @@ router.post('/user/change-password', pwdLimiter, async (req, res) => {
     if (!verifyPassword(oldPassword, users[0].password)) return res.json({ success: false, message: '旧密码错误' });
     if (verifyPassword(newPassword, users[0].password)) return res.json({ success: false, message: '新密码不能与旧密码相同' });
     await pool.execute('UPDATE users SET password = ?, token_version = token_version + 1 WHERE username = ?', [hashPassword(String(newPassword)), username]);
+    // 改密应踢该用户全部设备：清掉所有会话行（配合 token_version+1 双保险）
+    await req.app.locals.sessionOps?.clearUserSessions(pool, username).catch(() => {});
     audit(pool, req, { action: 'change_password', module: 'auth', targetName: username, detail: `用户修改密码: ${username}` });
     pushNotification(pool, { recipient: username, type: 'security', title: '密码已修改', content: '您的账号密码刚刚被修改。若非本人操作，请立即联系管理员。', link: '/change-password' });
     res.json({ success: true, message: '密码修改成功，请使用新密码重新登录' });
@@ -704,7 +706,8 @@ router.get('/notifications', async (req, res) => {
     const [rows] = await pool.execute(
       `SELECT n.id, n.recipient, n.type, n.title, n.content, n.link,
               CASE WHEN n.recipient = '*' THEN COALESCE(r.readAt IS NOT NULL, 0) ELSE n.isRead END AS isRead,
-              n.createdAt
+              n.sourceModule, n.sourceAction, n.bizId, n.originator, n.expectResult,
+              n.resultStatus, n.resultDetail, n.resultAt, n.createdAt
        FROM notifications n
        LEFT JOIN notifications_reads r ON r.notificationId = n.id AND r.username = ?
        WHERE (n.recipient = ? OR n.recipient = '*') AND COALESCE(r.hidden, 0) = 0

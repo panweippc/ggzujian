@@ -1,0 +1,371 @@
+/* 数据大屏独立主题：仅 /screen/* 路由引入，不污染后台亮色。
+ * 三套主题由 screen_configs.theme 驱动，通过 .screen-root[data-theme] 切换 CSS 变量。
+ *   tech-dark     —— 深空科技蓝（默认，投屏首选）
+ *   neon-purple   —— 暗夜霓虹紫（展厅）
+ *   light-business—— 浅色数据商务（会议/打印）
+ */
+:root {
+  --scr-font: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.screen-root {
+  --scr-bg: #060f1e;
+  --scr-bg-2: #0a1a2f;
+  --scr-panel: rgba(13, 32, 56, .78);
+  --scr-panel-2: rgba(18, 42, 70, .55);
+  --scr-border: rgba(56, 189, 248, .32);
+  --scr-border-strong: rgba(56, 189, 248, .78);
+  --scr-grid: rgba(56, 189, 248, .055);
+  --scr-text: #e6f2ff;
+  --scr-dim: #8ba8c8;
+  --scr-accent: #38bdf8;
+  --scr-accent-2: #a78bfa;
+  --scr-good: #34d399;
+  --scr-warn: #fbbf24;
+  --scr-bad: #f87171;
+  --scr-glow: 0 0 22px rgba(56, 189, 248, .38);
+  --scr-title-glow: 0 0 24px rgba(56, 189, 248, .55);
+  --scr-scan: rgba(56, 189, 248, .10);
+}
+.screen-root[data-theme='neon-purple'] {
+  --scr-bg: #0d0718;
+  --scr-bg-2: #1a0f2e;
+  --scr-panel: rgba(38, 20, 64, .76);
+  --scr-panel-2: rgba(52, 28, 84, .5);
+  --scr-border: rgba(192, 132, 252, .34);
+  --scr-border-strong: rgba(192, 132, 252, .82);
+  --scr-grid: rgba(192, 132, 252, .06);
+  --scr-text: #f6ebff;
+  --scr-dim: #b9a2d4;
+  --scr-accent: #c084fc;
+  --scr-accent-2: #f472b6;
+  --scr-good: #34d399;
+  --scr-warn: #fbbf24;
+  --scr-bad: #fb7185;
+  --scr-glow: 0 0 22px rgba(192, 132, 252, .42);
+  --scr-title-glow: 0 0 26px rgba(244, 114, 182, .5);
+  --scr-scan: rgba(192, 132, 252, .11);
+}
+.screen-root[data-theme='light-business'] {
+  --scr-bg: #edf2f8;
+  --scr-bg-2: #e1e9f3;
+  --scr-panel: rgba(255, 255, 255, .92);
+  --scr-panel-2: rgba(241, 246, 252, .85);
+  --scr-border: rgba(37, 99, 235, .22);
+  --scr-border-strong: rgba(37, 99, 235, .7);
+  --scr-grid: rgba(37, 99, 235, .05);
+  --scr-text: #16233a;
+  --scr-dim: #64748b;
+  --scr-accent: #2563eb;
+  --scr-accent-2: #0891b2;
+  --scr-good: #059669;
+  --scr-warn: #d97706;
+  --scr-bad: #dc2626;
+  --scr-glow: 0 6px 18px rgba(37, 99, 235, .12);
+  --scr-title-glow: 0 2px 10px rgba(37, 99, 235, .18);
+  --scr-scan: rgba(37, 99, 235, .04);
+}
+
+html, body { margin: 0; padding: 0; }
+
+.screen-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% -10%, var(--scr-bg-2), var(--scr-bg) 62%);
+  color: var(--scr-text);
+  font-family: var(--scr-font);
+  position: relative;
+}
+
+/* 网格 + 呼吸 */
+.screen-root::before {
+  content: '';
+  position: absolute;
+  inset: -48px;
+  background-image:
+    linear-gradient(var(--scr-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--scr-grid) 1px, transparent 1px);
+  background-size: 52px 52px;
+  pointer-events: none;
+  animation: scr-grid-breathe 8s ease-in-out infinite;
+}
+@keyframes scr-grid-breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* 扫描线：自上而下缓慢移动 */
+.screen-root::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 180px;
+  background: linear-gradient(180deg, transparent, var(--scr-scan), transparent);
+  pointer-events: none;
+  animation: scr-scan 9s linear infinite;
+  z-index: 1;
+}
+@keyframes scr-scan { 0% { transform: translateY(-200px); } 100% { transform: translateY(110vh); } }
+
+.screen-stage-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 2;
+}
+
+/* 基准画布：逻辑尺寸由内联 style 指定，transform 等比缩放至视口 */
+.screen-stage {
+  position: relative;
+  transform-origin: center center;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 14px;
+  padding: 78px 26px 26px;
+  box-sizing: border-box;
+}
+
+/* ===== 屏头：光晕标题 + 两侧装饰 + 副标题 + 时钟 ===== */
+.screen-header {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(4, 14, 28, .92), rgba(4, 14, 28, 0));
+  z-index: 5;
+  pointer-events: none;
+}
+.screen-root[data-theme='light-business'] .screen-header {
+  background: linear-gradient(180deg, rgba(237, 242, 248, .96), rgba(237, 242, 248, 0));
+}
+.screen-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  position: relative;
+}
+.screen-header-wing {
+  width: 150px;
+  height: 10px;
+  position: relative;
+}
+.screen-header-wing::before {
+  content: '';
+  position: absolute;
+  top: 4px; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--scr-border-strong));
+}
+.screen-header-wing::after {
+  content: '';
+  position: absolute;
+  top: 1px; right: 0;
+  width: 8px; height: 8px;
+  border-top: 1px solid var(--scr-border-strong);
+  border-right: 1px solid var(--scr-border-strong);
+  transform: rotate(45deg);
+}
+.screen-header-wing.flip::before { background: linear-gradient(270deg, transparent, var(--scr-border-strong)); }
+.screen-header-wing.flip::after { right: auto; left: 0; border: none; border-top: 1px solid var(--scr-border-strong); border-left: 1px solid var(--scr-border-strong); transform: rotate(-45deg); }
+.screen-header h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: 6px;
+  color: var(--scr-text);
+  text-shadow: var(--scr-title-glow);
+  white-space: nowrap;
+}
+.screen-header .screen-subtitle {
+  position: absolute;
+  top: 46px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--scr-dim);
+  white-space: nowrap;
+}
+.screen-clock {
+  position: absolute;
+  top: 24px; right: 28px;
+  font-size: 14px;
+  color: var(--scr-dim);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  z-index: 6;
+}
+.screen-clock b { color: var(--scr-accent); font-weight: 500; font-size: 20px; margin-left: 8px; }
+
+/* ===== 卡片：HUD 四角切角 + 顶部高光 + 内发光 ===== */
+.screen-widget {
+  position: relative;
+  background: linear-gradient(160deg, var(--scr-panel-2), var(--scr-panel));
+  border: 1px solid var(--scr-border);
+  border-radius: 4px;
+  padding: 14px 18px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  box-shadow: inset 0 0 28px rgba(56, 189, 248, .045), var(--scr-glow);
+  animation: scr-widget-in .5s ease both;
+}
+@keyframes scr-widget-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.screen-widget::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--scr-accent), transparent);
+  opacity: .7;
+}
+/* 四角 HUD 切角标记：用四个小方块旋转 45° 制造切角边 */
+.screen-widget > .scr-corner {
+  position: absolute;
+  width: 14px; height: 14px;
+  border-color: var(--scr-border-strong);
+  pointer-events: none;
+  z-index: 2;
+}
+.scr-corner.tl { top: -1px; left: -1px; border-top: 2px solid; border-left: 2px solid; }
+.scr-corner.tr { top: -1px; right: -1px; border-top: 2px solid; border-right: 2px solid; }
+.scr-corner.bl { bottom: -1px; left: -1px; border-bottom: 2px solid; border-left: 2px solid; }
+.scr-corner.br { bottom: -1px; right: -1px; border-bottom: 2px solid; border-right: 2px solid; }
+
+.screen-widget-title {
+  font-size: 16px;
+  color: var(--scr-text);
+  letter-spacing: 2px;
+  flex: none;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--scr-border);
+}
+.screen-widget-title::before {
+  content: '';
+  width: 4px; height: 15px;
+  background: var(--scr-accent);
+  box-shadow: 0 0 10px var(--scr-accent);
+  border-radius: 1px;
+}
+.screen-widget-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--scr-border), transparent);
+}
+.screen-widget-body { flex: 1; min-height: 0; position: relative; z-index: 1; }
+.screen-chart { width: 100%; height: 100%; }
+
+/* ===== KPI 数字卡 ===== */
+.kpi-widget .screen-widget-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+}
+.kpi-value {
+  font-size: 54px;
+  line-height: 1.05;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 24px currentColor;
+  display: flex;
+  align-items: baseline;
+}
+.kpi-unit { font-size: 18px; margin-left: 8px; color: var(--scr-dim); font-weight: 400; text-shadow: none; }
+.kpi-trend {
+  position: absolute;
+  right: 0; top: 6px;
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(52, 211, 153, .12);
+  color: var(--scr-good);
+}
+.kpi-trend.down { background: rgba(248, 113, 113, .12); color: var(--scr-bad); }
+.kpi-spark { height: 28px; margin-top: 8px; opacity: .75; }
+
+/* ===== 表格 ===== */
+.screen-table { width: 100%; height: 100%; border-collapse: collapse; font-size: 14px; }
+.screen-table th {
+  color: var(--scr-accent);
+  font-weight: 500;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--scr-border);
+  letter-spacing: 1px;
+}
+.screen-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--scr-border);
+  font-variant-numeric: tabular-nums;
+}
+.screen-table tbody tr:nth-child(even) { background: var(--scr-panel-2); }
+.screen-table tbody tr:hover { background: var(--scr-border); }
+
+.widget-error { color: var(--scr-bad); font-size: 13px; padding: 8px 0; }
+.widget-empty { color: var(--scr-dim); font-size: 13px; padding: 8px 0; }
+
+/* ===== 工具栏 / 切换下拉 ===== */
+.screen-toolbar {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  display: flex;
+  gap: 8px;
+  z-index: 20;
+}
+.screen-toolbar button,
+.screen-toolbar select {
+  background: var(--scr-panel);
+  color: var(--scr-text);
+  border: 1px solid var(--scr-border);
+  border-radius: 4px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-family: var(--scr-font);
+  cursor: pointer;
+}
+.screen-toolbar button:hover,
+.screen-toolbar select:hover { border-color: var(--scr-accent); box-shadow: var(--scr-glow); }
+.screen-toolbar select option { background: #0b1a30; color: #e6f2ff; }
+
+.screen-status {
+  position: fixed;
+  bottom: 12px;
+  right: 20px;
+  font-size: 12px;
+  color: var(--scr-dim);
+  z-index: 20;
+}
+.screen-status .dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--scr-good);
+  margin-right: 6px;
+  box-shadow: 0 0 8px var(--scr-good);
+}
+.screen-status .dot.off { background: var(--scr-bad); box-shadow: none; }
+
+.screen-loading,
+.screen-fatal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--scr-dim);
+}

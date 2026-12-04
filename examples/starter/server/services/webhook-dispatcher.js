@@ -78,7 +78,9 @@ export function createWebhookInboundRouter({
   const isEnabled = enabled === undefined ? String(process.env.WEBHOOK_ENABLED || '').toLowerCase() === 'true' : !!enabled;
   const token = (inboundToken ?? process.env.WEBHOOK_INBOUND_TOKEN) || '';
 
-  router.use((req, res, next) => {
+  // 仅拦入站 Webhook 自身的 /webhook/* 路径。本 router 被挂到开放平台 router，
+  // 若无路径限制，WEBHOOK_ENABLED 未开时会连带拦掉所有经过的业务 API。
+  router.use('/webhook', (req, res, next) => {
     if (!isEnabled) return res.status(404).json({ success: false, code: 404, message: 'Webhook 未启用' });
     next();
   });

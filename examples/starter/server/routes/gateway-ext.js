@@ -222,8 +222,10 @@ export function createOpenRouter({ pool, logger = console, enabled, rateMax, web
   const isEnabled = enabled === undefined ? String(process.env.OPEN_API_ENABLED || '').toLowerCase() === 'true' : !!enabled;
   const quota = createOpenQuota((rateMax ?? Number(process.env.OPEN_API_RATE_MAX)) || 60);
 
-  // 总开关：关闭时直接 404，不暴露开放接口存在性
-  open.use((req, res, next) => {
+  // 总开关：关闭时仅对开放平台自身的 /api/open/* 返回 404，不暴露开放接口存在性。
+  // 注意：本 router 由 app.use(createOpenRouter()) 挂在根路径，若此处不加前缀，
+  // 关闭开放平台时会拦掉所有业务 API（含 /api/me/permissions），导致前端菜单全空。
+  open.use('/api/open', (req, res, next) => {
     if (!isEnabled) return res.status(404).json({ success: false, code: 404, message: '开放平台未启用' });
     next();
   });
@@ -293,8 +295,9 @@ export function createOpenRouter({ pool, logger = console, enabled, rateMax, web
     });
   }, 'echo'));
 
-  // 入站 Webhook 子路由（若有）放在 API Key 中间件之后挂载，按路径自行验签
-  if (webhookRouter) open.use(webhookRouter);
+  // 入站 Webhook 子路由（若有）放在 API Key 中间件之后挂载，按路径自行验签。
+  // 必须限定在 /api/open 下：否则 webhook router 的开关中间件会拦掉所有业务 API。
+  if (webhookRouter) open.use('/api/open', webhookRouter);
 
   return open;
 }

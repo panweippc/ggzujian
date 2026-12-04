@@ -6,6 +6,7 @@
  */
 import { createOperationLog } from '@panweippc/auth-kit';
 import { lastHash, rowHashOf, withChainLock } from '../services/audit-chain.js';
+import { notifyFromAudit } from '../services/notification-bridge.js';
 
 const STD_COLS = ['userId', 'username', 'action', 'module', 'targetId', 'targetName', 'detail', 'beforeValue', 'afterValue', 'ipAddress', 'createdAt'];
 const RICH_COLS = [...STD_COLS.slice(0, -1), 'traceId', 'requestBody', 'responseResult', 'durationMs', 'rowHash', 'createdAt'];
@@ -25,6 +26,8 @@ export async function writeAudit(pool, req, fields = {}) {
   // 去重标记：显式审计一旦调用，网关自动审计（auto-audit.js）在 finish 阶段会跳过，
   // 保证一次写操作只落一条日志（业务字段更丰富的手动那条优先）。
   if (req) req._auditWritten = true;
+  // 业务动作统一回传消息中心：异步、非阻塞、失败不影响审计。桥接器内部排除消息/审计模块防循环。
+  notifyFromAudit(req, fields);
   const elapsed = req?._startAt ? Math.round(Number(process.hrtime.bigint() - req._startAt) / 1e6) : 0;
 
   // 危险操作实时告警（删除/权限变更/恢复/改密/归档等）：复用 app.locals.alert 的 webhook

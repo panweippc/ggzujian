@@ -164,8 +164,10 @@ export function createTokenRefreshService(options = {}) {
 
   const lookupUser = findUser || defaultFindUser;
 
-  /** 签发刷新令牌（登录时调用；ver 绑定 tokenVersion，改密/踢下线后自动失效） */
-  function signRefreshToken(user) {
+  /** 签发刷新令牌（登录时调用；ver 绑定 tokenVersion，改密/踢下线后自动失效）
+   *  extra: 可选自定义字段（如 { sid }），原样写入 payload，刷新时由 buildPayload 透传到新 access token。
+   */
+  function signRefreshToken(user, extra = {}) {
     const u = normalizeUser(user);
     if (!u?.username) throw new Error('签发 refresh token 需要 username');
     return signHs256({
@@ -174,6 +176,7 @@ export function createTokenRefreshService(options = {}) {
       ver: u.tokenVersion || 0,
       typ: 'refresh',
       jti: crypto.randomBytes(8).toString('hex'),
+      ...(extra && typeof extra === 'object' ? extra : {}),
     }, refreshKey, refreshTtl);
   }
 
@@ -207,8 +210,11 @@ export function createTokenRefreshService(options = {}) {
 
     return {
       ok: true,
-      token: signHs256(buildPayload(u), accessKey, accessTtl),
-      refreshToken: signRefreshToken(u),
+      // 第二参透传 refresh token 载荷，允许业务把自定义字段（如 sid 会话 id）带到新 access token。
+      // 旧 buildPayload 只接收一个参数，忽略第二参，完全向后兼容。
+      token: signHs256(buildPayload(u, decoded), accessKey, accessTtl),
+      // 保持自定义字段（sid）随刷新链传递，否则刷新一次后会话校验就断了
+      refreshToken: signRefreshToken(u, decoded.sid ? { sid: decoded.sid } : {}),
       expiresIn: accessTtl,
     };
   }

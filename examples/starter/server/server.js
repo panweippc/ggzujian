@@ -19,6 +19,7 @@ import systemRouter from './routes/system.js';
 import commonRouter from './routes/common.js';
 import fileRouter from './routes/files.js';
 import messageRouter from './routes/messages.js';
+import notificationRulesRouter from './routes/notification-rules.js';
 import baseDataRouter from './routes/base-data.js';
 import recycleRouter, { purgeExpired } from './routes/recycle.js';
 import auditExtRouter from './routes/audit-ext.js';
@@ -26,6 +27,8 @@ import gatewayExtRouter, { apiDocsHandler, createOpenRouter } from './routes/gat
 import enterpriseRouter from './routes/enterprise.js';
 import platformRouter from './routes/platform.js';
 import platformOpsRouter from './routes/platform-ops.js';
+import screenRouter from './routes/screen.js';
+import { createScreenPushScheduler } from './services/screen-push.js';
 import excelRouter from './routes/excel.js';
 import dataExportRouter from './routes/data-export.js';
 import signatureRouter from './routes/signature.js';
@@ -44,6 +47,9 @@ import { createDataSource } from './services/datasource.js';
 import { prepareDatabase } from './services/db-compat-check.js';
 import { createLogger, installConsoleCapture, startAutoRotation, traceContextMiddleware } from './services/logger.js';
 import { createTokenRefreshService } from './services/token-refresh.js';
+import {
+  registerSession, createSessionGuard, kickSession, clearUserSessions, purgeStaleSessions
+} from './services/session-registry.js';
 // 新增能力（快照/根因/归档/配置回滚/异步导出/方言）
 import createCapabilitiesRouter from './routes/capabilities.js';
 import { createAuditSnapshotService } from './services/audit-snapshot.js';
@@ -81,7 +87,12 @@ const { signToken, verifyToken, secret: jwtSecret } = createSecurity({
   expires: process.env.JWT_EXPIRES || '12h'
 });
 // Refresh Token：独立 REFRESH_SECRET（未配置时回退 JWT_SECRET 并告警），签发的新 access token 用同一把 JWT 密钥
-const tokenRefresh = createTokenRefreshService({ pool, accessSecret: jwtSecret, buildPayload: buildLoginPayload });
+// 刷新时把 refresh token 里的会话 id 透传到新 access token（旧逻辑丢自定义字段，会导致会话校验断裂）
+const buildPayloadWithSid = (user, decoded) => {
+  const payload = buildLoginPayload(user);
+  return decoded?.sid ? { ...payload, sid: decoded.sid } : payload;
+};
+const tokenRefresh = createTokenRefreshService({ pool, accessSecret: jwtSecret, buildPayload: buildPayloadWithSid });
 // ② 验证码
 const captcha = createCaptcha({ ttl: 5 * 60 * 1000 });
 // ③ 操作日志（列名与默认一致，无需 columns；不同则传 columns 映射）
@@ -113,6 +124,7 @@ const app = express();
 // 供路由模块共享数据库连接池（qygl 约定：req.app.locals.pool）
 app.locals.pool = pool;
 app.locals.alert = alert; // 供网关慢接口告警 / 消息中心复用
+app.locals.sessionOps = { kickSession, clearUserSessions }; // 供会话管理 / 改密清会话复用
 
 // —— 新增能力服务（单例；auto-audit 从 locals 取快照服务，无需逐路由埋点）——
 const auditSnapshot = createAuditSnapshotService({ pool, logger: log });
@@ -259,12 +271,22 @@ app.post('/api/login', createLoginLimiter(), async (req, res) => {
     return res.status(401).json({ success: false, message: '账号或密码错误', remaining: left, locked: left === 0 });
   }
   loginFails.delete(key); // 登录成功清除失败记录
-  const token = signToken(buildLoginPayload({
-    id: user.id, username: user.username, password: user.password,
-    roleName: user.role, tokenVersion: user.token_version || 0
-  }));
-  // 登录时补签刷新令牌，前端 401 拦截器可据此静默续期
-  const refreshToken = tokenRefresh.signRefreshToken(user);
+  // 登记在线会话，sid 写进 token：支持单个会话精确踢下线（不影响同账号其它设备）
+  const sid = await registerSession(pool, {
+    username: user.username,
+    tokenVersion: user.token_version || 0,
+    ip: req.ip,
+    userAgent: req.get('user-agent') || ''
+  });
+  const token = signToken({
+    ...buildLoginPayload({
+      id: user.id, username: user.username, password: user.password,
+      roleName: user.role, tokenVersion: user.token_version || 0
+    }),
+    ...(sid ? { sid } : {})
+  });
+  // 登录时补签刷新令牌，前端 401 拦截器可据此静默续期（sid 随刷新链透传）
+  const refreshToken = tokenRefresh.signRefreshToken(user, sid ? { sid } : {});
   await writeAudit(pool, req, {
     userId: user.id, username: user.username, action: 'login', module: 'auth', ipAddress: req.ip,
   }).catch(() => {});
@@ -306,8 +328,13 @@ app.get('/api/ip-check', async (req, res) => {
   } catch { res.json({ success: true, allowed: true }); }
 });
 
+// 数据大屏秒级推送调度器：按屏 refreshMs 聚合取数，经 sseBus.broadcast('screen', ...) 广播
+const screenPush = createScreenPushScheduler({ pool, logger: log, tickMs: 1000 });
+screenPush.start();
+app.locals.screenPush = screenPush;
+
 // SSE 实时推送：EventSource 走 query token 自行鉴权，必须先于全局 requireAuth 挂载
-app.use('/api', createSseRouter(verifyToken));
+app.use('/api', createSseRouter(verifyToken, screenPush));
 setInterval(() => sseBus.heartbeat(), 25_000).unref?.();
 
 // 运行时 OpenAPI 文档公开可读：提前挂载，避免被 requireAuth 拦截
@@ -319,6 +346,19 @@ app.use(createOpenRouter({ pool, logger: log, webhookRouter: webhookInbound }));
 
 // —— 挂载鉴权：之后的接口都需要 token ——
 app.use('/api', requireAuth);
+// 在线会话校验：sid 被踢后旧 token 立即 401；节流刷新 lastActiveAt（旧 token 无 sid 时放行）
+app.use('/api', createSessionGuard(pool));
+
+// 主动登出：删除当前 token 对应的会话行（旧 token 无 sid 时静默成功）
+app.post('/api/logout', async (req, res) => {
+  const sid = req.user?.sid;
+  const username = req.user?.name || req.user?.username;
+  if (sid && username) {
+    await req.app.locals.sessionOps.kickSession(pool, { id: sid, username }).catch(() => {});
+  }
+  await writeAudit(pool, req, { username, action: 'logout', module: 'auth' }).catch(() => {});
+  res.json({ success: true });
+});
 
 // 新增能力统一路由（快照回放/根因归因/归档/配置回滚/方言/异步导出）
 app.use('/api', createCapabilitiesRouter({
@@ -339,6 +379,7 @@ app.use('/api', baseDataRouter);
 // 统一文件服务（本地存储 + 对象存储预留适配层）与统一消息通道（B档预留）
 app.use('/api', fileRouter);
 app.use('/api', messageRouter);
+app.use('/api', notificationRulesRouter);
 
 // 全局回收站（软删快照 / 恢复 / 彻底清除 / 过期自动清理）
 app.use('/api', recycleRouter);
@@ -355,6 +396,8 @@ app.use('/api', enterpriseRouter);
 // 平台化能力（工作流/表单/报表/多租户/合规/集成）与 稳定性/可观测/AI
 app.use('/api', platformRouter);
 app.use('/api', platformOpsRouter);
+// 数据大屏配置与取数（配置驱动，换项目只改数据库配置行）
+app.use('/api/screens', screenRouter);
 
 // 通用 Excel 导入导出底座（模板/校验/错误回显/事务导入，schema 注册式扩展）
 app.use('/api', excelRouter);
@@ -369,6 +412,10 @@ app.use('/api', createSecurityCheckRouter({ pool }));
 setInterval(() => {
   purgeExpired(pool).then((n) => {
     if (n > 0) console.log(`[recycle] 自动清除 ${n} 条过期记录`);
+  }).catch(() => {});
+  // 在线会话 7 天未活跃自动清理，避免会话表无限膨胀
+  purgeStaleSessions(pool).then((n) => {
+    if (n > 0) console.log(`[session] 自动清除 ${n} 条过期会话`);
   }).catch(() => {});
 }, 60 * 60 * 1000).unref?.();
 

@@ -24,12 +24,25 @@ function logLine(entry) {
 }
 
 /** 站内信：写 notifications 表（复用现有体系，广播 recipient='*'） */
-async function sendInApp(pool, { to = '*', type = 'system', title, content = '', link = null }) {
+async function sendInApp(pool, { to = '*', type = 'system', title, content = '', link = null, _meta = null }) {
   if (!title) throw new Error('站内信标题必填');
-  await pool.execute(
-    'INSERT INTO notifications (recipient, type, title, content, link, isRead, createdAt) VALUES (?,?,?,?,?,0,NOW())',
-    [to, type, title, content, link]
-  );
+  const meta = _meta || {};
+  try {
+    await pool.execute(
+      `INSERT INTO notifications
+        (recipient, type, title, content, link, isRead, sourceModule, sourceAction, bizId, originator, expectResult, createdAt)
+       VALUES (?,?,?,?,?,0,?,?,?,?,?,NOW())`,
+      [to, type, title, content, link,
+        meta.sourceModule || null, meta.sourceAction || null, meta.bizId || null,
+        meta.originator || null, meta.expectResult ? 1 : 0]
+    );
+  } catch {
+    // 老库未加扩展列时降级到基础字段，保证通知不丢
+    await pool.execute(
+      'INSERT INTO notifications (recipient, type, title, content, link, isRead, createdAt) VALUES (?,?,?,?,?,0,NOW())',
+      [to, type, title, content, link]
+    );
+  }
   return { channel: 'inapp', to, mode: 'db', ok: true };
 }
 

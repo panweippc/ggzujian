@@ -373,10 +373,9 @@ router.delete('/sessions/:id', adminOnly, async (req, res) => {
   try {
     const [[s]] = await poolOf(req).execute('SELECT username, tokenVersion FROM user_sessions WHERE id=?', [req.params.id]);
     if (!s) return res.status(404).json({ success: false, message: '会话不存在' });
-    // 踢下线：提升该用户 token_version，使其所有旧 token 立即失效
-    await poolOf(req).execute('UPDATE users SET token_version = COALESCE(token_version,0)+1 WHERE username=?', [s.username]);
-    await poolOf(req).execute('DELETE FROM user_sessions WHERE id=?', [req.params.id]);
-    audit(req, 'delete', 'session', `强制下线用户 ${s.username}`, s.username);
+    // 精确踢下线：只删该会话行，token 内的 sid 校验失败即 401；不动 token_version，同账号其它设备不受影响
+    await req.app.locals.sessionOps.kickSession(poolOf(req), { id: req.params.id, username: s.username });
+    audit(req, 'delete', 'session', `强制下线用户 ${s.username}（会话 ${req.params.id}）`, s.username);
     res.json({ success: true, message: '已强制下线' });
   } catch (e) { res.status(500).json({ success: false, message: '踢下线失败' }); }
 });

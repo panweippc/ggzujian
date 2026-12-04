@@ -10,8 +10,8 @@ import ChangePasswordView from './views/ChangePasswordView.vue';
 import SecuritySettingsView from './views/SecuritySettingsView.vue';
 import SecurityAlertView from './views/SecurityAlertView.vue';
 import MessageCenterView from './views/MessageCenterView.vue';
+import NotificationRulesView from './views/NotificationRulesView.vue';
 import ComponentsView from './views/ComponentsView.vue';
-import OnboardingView from './views/OnboardingView.vue';
 import MonitorView from './views/MonitorView.vue';
 import ConfigView from './views/ConfigView.vue';
 import TaskView from './views/TaskView.vue';
@@ -27,12 +27,15 @@ import LowCodeView from './views/LowCodeView.vue';
 import SecurityCheckView from './views/SecurityCheckView.vue';
 import AuditChainView from './views/AuditChainView.vue';
 import ExportCenterView from './views/ExportCenterView.vue';
+import ScreenView from './views/ScreenView.vue';
+import ScreenManageView from './views/ScreenManageView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: LoginView },
-    { path: '/onboarding', name: 'onboarding', component: OnboardingView, meta: { requiresAuth: true, title: '新手引导' } },
+    // 数据大屏：独立全屏页，不进 MainLayout；仍需登录但跳过菜单权限校验
+    { path: '/screen/:code', name: 'screen', component: ScreenView, meta: { requiresAuth: true, title: '数据大屏' } },
     {
       path: '/',
       component: MainLayout,
@@ -47,6 +50,7 @@ const router = createRouter({
         { path: 'security', name: 'security', component: SecuritySettingsView, meta: { title: '安全设置' } },
         { path: 'security-alerts', name: 'securityAlerts', component: SecurityAlertView, meta: { title: '安全事件监控' } },
         { path: 'messages', name: 'messages', component: MessageCenterView, meta: { title: '消息中心' } },
+        { path: 'notification-rules', name: 'notificationRules', component: NotificationRulesView, meta: { title: '通知规则' } },
         { path: 'components', name: 'components', component: ComponentsView, meta: { title: '公共组件' } },
         { path: 'monitor', name: 'monitor', component: MonitorView, meta: { title: '系统监控' } },
         { path: 'config', name: 'config', component: ConfigView, meta: { title: '配置中心' } },
@@ -63,13 +67,16 @@ const router = createRouter({
         { path: 'security-check', name: 'securityCheck', component: SecurityCheckView, meta: { title: '安全自检' } },
         { path: 'audit-chain', name: 'auditChain', component: AuditChainView, meta: { title: '审计链看板' } },
         { path: 'export-center', name: 'exportCenter', component: ExportCenterView, meta: { title: '导出任务中心' } },
+        { path: 'screen-manage', name: 'screenManage', component: ScreenManageView, meta: { title: '数据大屏配置' } },
       ]
     }
   ]
 });
 
-// 无需菜单权限的路由（个人相关 + 登录引导），避免把用户自己锁在外面
-const PUBLIC_AUTH_PATHS = ['/', '/profile', '/change-password', '/onboarding'];
+// 无需菜单权限的路由（个人相关 + 大屏投屏），避免把用户自己锁在外面
+const PUBLIC_AUTH_PATHS = ['/', '/profile', '/change-password'];
+const isPublicAuthPath = (path: string) =>
+  PUBLIC_AUTH_PATHS.includes(path) || path.startsWith('/screen/');
 
 router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem('token');
@@ -78,7 +85,7 @@ router.beforeEach(async (to, from, next) => {
   if (!token) return next();
 
   // RBAC：按角色菜单权限过滤（admin 全放行，见 userStore.canVisit）
-  if (!PUBLIC_AUTH_PATHS.includes(to.path)) {
+  if (!isPublicAuthPath(to.path)) {
     const userStore = useUserStore();
     await userStore.loadPermissions();
     if (!userStore.canVisit(to.path)) return next('/');

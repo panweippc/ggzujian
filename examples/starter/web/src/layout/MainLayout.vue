@@ -92,7 +92,7 @@ const mobileDrawer = ref(false);
 function onResize() { isMobile.value = window.innerWidth < MOBILE_BREAKPOINT; }
 function onToggleSidebar() {
   if (isMobile.value) mobileDrawer.value = true;
-  else updateLayout({ sidebarCollapsed: !layout.sidebarCollapsed });
+  else updateLayout({ sidebarCollapsed: !layout.value.sidebarCollapsed });
 }
 window.addEventListener('resize', onResize);
 onUnmounted(() => window.removeEventListener('resize', onResize));

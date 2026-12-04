@@ -171,3 +171,63 @@ DEALLOCATE PREPARE stmt_hidden;
 INSERT IGNORE INTO notifications (id, recipient, type, title, content, link, isRead, createdAt) VALUES
 (1, '*', 'system', '欢迎使用管理系统骨架', '这是一条全员广播通知。消息中心已接入后端，可在系统管理触发操作产生新通知。', '/', 0, NOW()),
 (2, '*', 'backup', '数据备份功能已就绪', '系统管理 - 数据备份可创建/下载/恢复数据库备份，操作后会自动推送通知。', '/system', 0, NOW());
+
+-- ============ 通知规则：任意菜单的业务动作统一回传消息中心 ============
+-- 桥接器在 writeAudit 出口按 (module, action) 匹配规则，命中即多渠道发送 + SSE 推送。
+-- module/action 支持 '*' 通配；recipients 支持用户名 / role:角色名 / *（全员广播）。
+CREATE TABLE IF NOT EXISTS notification_rules (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(64) NOT NULL UNIQUE COMMENT '规则编码',
+  name VARCHAR(128) NOT NULL COMMENT '规则名称',
+  module VARCHAR(64) NOT NULL DEFAULT '*' COMMENT '审计模块，对应 writeAudit 的 module，* 通配',
+  action VARCHAR(64) NOT NULL DEFAULT '*' COMMENT '审计动作 create/update/delete/approve，* 通配',
+  recipients VARCHAR(500) NOT NULL DEFAULT '*' COMMENT '接收人，逗号分隔：用户名 / role:admin / *',
+  channels VARCHAR(200) NOT NULL DEFAULT 'inapp' COMMENT '发送通道，逗号分隔：inapp/email/sms/wechat',
+  type VARCHAR(32) NOT NULL DEFAULT 'system' COMMENT '通知类型，对应前端 NOTIFICATION_TYPES',
+  titleTemplate VARCHAR(255) NOT NULL DEFAULT '{name}' COMMENT '标题模板，占位符见 notification-bridge',
+  contentTemplate VARCHAR(1000) DEFAULT NULL COMMENT '内容模板',
+  link VARCHAR(255) DEFAULT NULL COMMENT '点击跳转路由',
+  needResult TINYINT NOT NULL DEFAULT 0 COMMENT '1=该动作需业务结果回传，生成待回传通知',
+  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  sort INT NOT NULL DEFAULT 0,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_rule_match (module, action, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- notifications 结果回传字段（幂等补列，老库可重复执行）
+SET @nc1 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='sourceModule');
+SET @na1 = IF(@nc1=0, 'ALTER TABLE notifications ADD COLUMN sourceModule VARCHAR(64) DEFAULT NULL COMMENT ''来源模块''', 'SELECT 1');
+PREPARE stmt_nc1 FROM @na1; EXECUTE stmt_nc1; DEALLOCATE PREPARE stmt_nc1;
+SET @nc2 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='sourceAction');
+SET @na2 = IF(@nc2=0, 'ALTER TABLE notifications ADD COLUMN sourceAction VARCHAR(64) DEFAULT NULL COMMENT ''来源动作''', 'SELECT 1');
+PREPARE stmt_nc2 FROM @na2; EXECUTE stmt_nc2; DEALLOCATE PREPARE stmt_nc2;
+SET @nc3 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='bizId');
+SET @na3 = IF(@nc3=0, 'ALTER TABLE notifications ADD COLUMN bizId VARCHAR(64) DEFAULT NULL COMMENT ''业务主键，用于结果回传''', 'SELECT 1');
+PREPARE stmt_nc3 FROM @na3; EXECUTE stmt_nc3; DEALLOCATE PREPARE stmt_nc3;
+SET @nc8 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='originator');
+SET @na8 = IF(@nc8=0, 'ALTER TABLE notifications ADD COLUMN originator VARCHAR(64) DEFAULT NULL COMMENT ''触发业务的用户，用于结果回传''', 'SELECT 1');
+PREPARE stmt_nc8 FROM @na8; EXECUTE stmt_nc8; DEALLOCATE PREPARE stmt_nc8;
+SET @nc4 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='expectResult');
+SET @na4 = IF(@nc4=0, 'ALTER TABLE notifications ADD COLUMN expectResult TINYINT NOT NULL DEFAULT 0 COMMENT ''1=等待业务结果回传''', 'SELECT 1');
+PREPARE stmt_nc4 FROM @na4; EXECUTE stmt_nc4; DEALLOCATE PREPARE stmt_nc4;
+SET @nc5 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultStatus');
+SET @na5 = IF(@nc5=0, 'ALTER TABLE notifications ADD COLUMN resultStatus VARCHAR(32) DEFAULT NULL COMMENT ''回传结果 success/fail/pending''', 'SELECT 1');
+PREPARE stmt_nc5 FROM @na5; EXECUTE stmt_nc5; DEALLOCATE PREPARE stmt_nc5;
+SET @nc6 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultDetail');
+SET @na6 = IF(@nc6=0, 'ALTER TABLE notifications ADD COLUMN resultDetail VARCHAR(500) DEFAULT NULL COMMENT ''结果说明''', 'SELECT 1');
+PREPARE stmt_nc6 FROM @na6; EXECUTE stmt_nc6; DEALLOCATE PREPARE stmt_nc6;
+SET @nc7 = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='resultAt');
+SET @na7 = IF(@nc7=0, 'ALTER TABLE notifications ADD COLUMN resultAt DATETIME DEFAULT NULL COMMENT ''结果回传时间''', 'SELECT 1');
+PREPARE stmt_nc7 FROM @na7; EXECUTE stmt_nc7; DEALLOCATE PREPARE stmt_nc7;
+SET @has_biz_idx = (SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notif_biz');
+SET @add_biz_idx = IF(@has_biz_idx=0, 'CREATE INDEX idx_notif_biz ON notifications (bizId)', 'SELECT 1');
+PREPARE stmt_biz_idx FROM @add_biz_idx; EXECUTE stmt_biz_idx; DEALLOCATE PREPARE stmt_biz_idx;
+
+-- 预置规则：覆盖所有菜单的通用规则 + 公告/审批示例（needResult）
+INSERT IGNORE INTO notification_rules (code, name, module, action, recipients, channels, type, titleTemplate, contentTemplate, link, needResult, sort) VALUES
+('global_create', '任意菜单-新增', '*', 'create', 'role:admin', 'inapp', 'system', '【{module}】新增了 {target}', '操作人 {operator} 在 {module} 模块新增了一条记录：{target}。请知悉。', NULL, 0, 100),
+('global_update', '任意菜单-修改', '*', 'update', 'role:admin', 'inapp', 'system', '【{module}】修改了 {target}', '操作人 {operator} 更新了 {module} 模块的记录：{target}。', NULL, 0, 101),
+('global_delete', '任意菜单-删除', '*', 'delete', 'role:admin', 'inapp', 'security', '【{module}】删除了 {target}', '操作人 {operator} 删除了 {module} 模块的记录：{target}，请核实。', NULL, 0, 102),
+('announcement_publish', '公告管理-发布需回传', 'announcement', 'create', '*', 'inapp,email', 'system', '【公告发布】{target}', '操作人 {operator} 发布了公告：{target}。请查看并完成确认。', '/messages', 1, 10),
+('approval_submit', 'OA审批-提交需回传', 'approval', 'create', 'role:admin', 'inapp', 'approve', '【审批待办】{target}', '操作人 {operator} 提交了审批：{target}，请及时办理并回传结果。', '/messages', 1, 11),
+('approval_decide', 'OA审批-办结', 'approval', 'approve', '*', 'inapp', 'approve', '【审批结果】{target}', '审批 {target} 已办结，结果：{resultStatus}。', '/messages', 0, 12);
