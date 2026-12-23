@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="平台能力" />
+
     <el-tabs v-model="tab">
       <!-- 报表 BI -->
       <el-tab-pane label="报表 BI" name="report">
@@ -98,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 
 import { EMPTY_TEXT } from '../utils/ui-defaults';
 import { ref, onMounted } from 'vue';
@@ -158,6 +161,6 @@ onMounted(load);
 .chart-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .chart-label { width: 120px; text-align: right; font-size: 13px; }
 .chart-track { flex: 1; height: 18px; background: var(--el-fill-color-light); border-radius: 4px; overflow: hidden; }
-.chart-bar { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); }
+.chart-bar { height: 100%; background: linear-gradient(90deg, #185fa5, #144c86); }
 .chart-value { width: 60px; font-size: 13px; font-weight: 600; }
 </style>

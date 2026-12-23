@@ -47,22 +47,22 @@ function handleBack() {
 .phb-header {
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(102, 126, 234, 0.2);
+  border-bottom: 1px solid rgba(24, 95, 165, 0.2);
   padding: 0 24px; min-height: 60px;
   display: flex; align-items: center; justify-content: space-between;
   position: relative; z-index: 100;
-  box-shadow: 0 2px 10px rgba(102, 126, 234, 0.06); flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(24, 95, 165, 0.06); flex-shrink: 0;
 }
 .phb-logo { display: flex; align-items: center; gap: 10px; }
 .phb-logo-mark {
   font-size: 20px; color: #fff; width: 32px; height: 32px; border-radius: 8px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, #667eea, #764ba2);
-  box-shadow: 0 3px 10px rgba(102, 126, 234, 0.35);
+  background: linear-gradient(135deg, #185fa5, #144c86);
+  box-shadow: 0 3px 10px rgba(24, 95, 165, 0.35);
 }
 .phb-logo-text {
   font-size: 18px; font-weight: 700;
-  background: linear-gradient(135deg, #667eea, #764ba2);
+  background: linear-gradient(135deg, #185fa5, #144c86);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
 .phb-nav { display: flex; gap: 8px; align-items: center; justify-content: flex-end; width: 100%; max-width: 820px; flex-wrap: wrap; }
@@ -73,12 +73,12 @@ function handleBack() {
   display: inline-flex; align-items: center; gap: 5px;
 }
 .phb-item:hover, .phb-item.active {
-  color: #667eea; background: rgba(102, 126, 234, 0.1); border-color: rgba(102, 126, 234, 0.22);
+  color: #185fa5; background: rgba(24, 95, 165, 0.1); border-color: rgba(24, 95, 165, 0.22);
 }
 .phb-current { cursor: default; }
 .phb-actions { display: flex; align-items: center; gap: 8px; }
-.phb-recycle { border-color: rgba(102, 126, 234, 0.28); background: rgba(102, 126, 234, 0.06); color: #667eea; }
-.phb-recycle:hover { background: rgba(102, 126, 234, 0.16); }
+.phb-recycle { border-color: rgba(24, 95, 165, 0.28); background: rgba(24, 95, 165, 0.06); color: #185fa5; }
+.phb-recycle:hover { background: rgba(24, 95, 165, 0.16); }
 .phb-back { background: rgba(244, 67, 54, 0.08); color: #d32f2f; border-color: rgba(244, 67, 54, 0.25); }
 .phb-back:hover { background: rgba(244, 67, 54, 0.16); color: #c62828; }
 .phb-ico { font-size: 15px; line-height: 1; }

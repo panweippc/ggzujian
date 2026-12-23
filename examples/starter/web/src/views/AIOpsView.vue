@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="AI 运维" />
+
     <el-tabs v-model="tab">
       <!-- 适配器状态 -->
       <el-tab-pane label="适配器状态" name="status">
@@ -163,6 +165,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { opsApi, capabilitiesApi, getSecurityChecks } from '../services/api';
@@ -277,8 +280,8 @@ onMounted(load);
 .chat-box { height: 340px; overflow-y: auto; padding: 12px; background: var(--el-fill-color-lighter); border-radius: 8px; margin-bottom: 12px; }
 .chat-msg { display: flex; gap: 10px; margin-bottom: 12px; }
 .chat-msg.mine { flex-direction: row-reverse; }
-.chat-role { width: 32px; height: 32px; border-radius: 50%; background: #667eea; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
-.chat-msg.mine .chat-role { background: #764ba2; }
+.chat-role { width: 32px; height: 32px; border-radius: 50%; background: #185fa5; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
+.chat-msg.mine .chat-role { background: #144c86; }
 .chat-content { max-width: 72%; padding: 8px 12px; background: #fff; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #303133; }
 .chat-input { display: flex; gap: 10px; }
 .summary { font-size: 13px; line-height: 1.7; color: var(--el-text-color-primary); }

@@ -106,7 +106,7 @@ defineExpose({ pick, clear });
   display: flex; flex-direction: column; align-items: center; gap: 8px; color: #909399;
   transition: all .2s; font-size: 14px;
 }
-.cropper-drop:hover { border-color: #667eea; color: #667eea; background: rgba(102,126,234,.04); }
+.cropper-drop:hover { border-color: #185fa5; color: #185fa5; background: rgba(24, 95, 165,.04); }
 .drop-ico { font-size: 36px; }
 .drop-tip { font-size: 12px; color: #c0c4cc; }
 .cropper-body { display: flex; flex-direction: column; gap: 16px; align-items: center; }
@@ -114,7 +114,7 @@ defineExpose({ pick, clear });
 .cropper-stage img { display: block; max-height: 340px; max-width: 100%; }
 .crop-box {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  border: 2px solid #667eea; box-shadow: 0 0 0 9999px rgba(0,0,0,.4); pointer-events: none;
+  border: 2px solid #185fa5; box-shadow: 0 0 0 9999px rgba(0,0,0,.4); pointer-events: none;
 }
 .crop-corner { position: absolute; width: 12px; height: 12px; border: 2px solid #fff; }
 .crop-corner.tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }

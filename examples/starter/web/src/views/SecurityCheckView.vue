@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="安全自检" />
+
     <el-card class="box" shadow="never">
       <template #header>
         <div class="head">
@@ -114,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { ref, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import {

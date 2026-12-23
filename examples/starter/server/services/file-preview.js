@@ -32,5 +32,40 @@ export function buildConvertUrl(convertBase, fileUrl) {
   return `${String(convertBase).replace(/\/$/, '')}/convert?url=${encodeURIComponent(fileUrl)}&format=pdf`;
 }
 
+/**
+ * SVG 安全加固（零依赖）：
+ * SVG 是唯一可内联执行脚本的上传类型，预览时若被当作 image/svg+xml 直接渲染，
+ * 其中 <script> / on* 事件 / xlink:href 外链可在同源上下文执行。做两层防护：
+ *  1) sanitizeSvg：上传时剥离脚本、事件处理器、外链与 foreignObject
+ *  2) svgPreviewHeaders：预览时强制 CSP sandbox + 禁用脚本，即使残留也执行不了
+ */
+export function sanitizeSvg(input) {
+  let s = String(input ?? '');
+  // 去掉注释、DOCTYPE、CDATA 包装里的脚本载荷
+  s = s.replace(/<!--[\s\S]*?-->/g, '');
+  s = s.replace(/<!DOCTYPE[^>]*>/gi, '');
+  // 整块移除危险元素（含内容）
+  s = s.replace(/<(script|foreignObject|iframe|object|embed|animate|set)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  // 自闭合/无闭合同名的危险元素
+  s = s.replace(/<(script|foreignObject|iframe|object|embed|animate|set)\b[^>]*\/?\s*>/gi, '');
+  // 移除所有 on* 事件属性
+  s = s.replace(/\son[a-z]+\s*=\s*(["'])[^"']*\1/gi, '');
+  s = s.replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, '');
+  // 移除 javascript:/data:text/html 等危险 URL，以及 xlink:href 外链
+  s = s.replace(/((?:xlink:)?href\s*=\s*)(["'])\s*(?:javascript:|data:\s*text\/html)[^"']*\2/gi, '$1""');
+  s = s.replace(/url\(\s*(["']?)\s*(?:javascript:|data:\s*text\/html)[^)]*\1\s*\)/gi, 'url("")');
+  return s;
+}
+
+/** SVG 预览专用响应头：CSP sandbox 阻断所有脚本与外部资源，强制附件式处置 */
+export function svgPreviewHeaders() {
+  return {
+    'Content-Type': 'image/svg+xml; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': 'inline; filename="preview.svg"',
+  };
+}
+
 export const PREVIEW_INLINE_TYPES = INLINE_TYPES;
-export default { previewPolicy, buildConvertUrl };
+export default { previewPolicy, buildConvertUrl, sanitizeSvg, svgPreviewHeaders };

@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="工作流" />
+
     <el-tabs v-model="tab">
       <!-- 待办 -->
       <el-tab-pane label="我的待办" name="todo">
@@ -117,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 
 import { ID_COLUMN } from '../utils/ui-defaults';
 import { ref, onMounted } from 'vue';

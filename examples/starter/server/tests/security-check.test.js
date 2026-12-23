@@ -92,8 +92,13 @@ describe('安全自检 · 结果归一化', () => {
     expect(normalizeResult('sbom', { ok: false, counts: { critical: 1 }, findings: [] }).status).toBe('fail');
   });
 
-it('白名单共 29 项（原 3 项 + 扩展 12 项 + 日志轮转 + 列表倒序 + UI 公共设置 + 错误码一致性 + 进程状态后端 + 新增能力 + 许可证基座 + 审计留存 + 菜单导览 + 接口对接 + 组织作用域 + 断点续传 + 行级权限 + 辖区分发）', () => {
-    expect(CHECK_IDS).toHaveLength(29);
+it('白名单共 34 项（原 3 项 + 扩展 12 项 + 日志轮转 + 列表倒序 + UI 公共设置 + 错误码一致性 + 进程状态后端 + 新增能力 + 许可证基座 + 审计留存 + 菜单导览 + 接口对接 + 组织作用域 + 断点续传 + 行级权限 + 辖区分发 + 密码策略 + 代码层安全加固 + 能力使用分析 + 等保三级专项 + 第二批功能接线）', () => {
+    expect(CHECK_IDS).toHaveLength(34);
+    expect(CHECK_IDS).toContain('level3-controls');
+    expect(CHECK_IDS).toContain('new-modules');
+    expect(CHECK_IDS).toContain('password-policy');
+    expect(CHECK_IDS).toContain('security-hardening');
+    expect(CHECK_IDS).toContain('capability-usage');
     expect(CHECK_IDS).toContain('logs');
     expect(CHECK_IDS).toContain('list-order');
     expect(CHECK_IDS).toContain('ui-conventions');

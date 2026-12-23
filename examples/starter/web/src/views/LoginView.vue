@@ -51,6 +51,11 @@
 
     <!-- 右侧登录表单 -->
     <div class="login-form-wrapper">
+      <!-- 系统服务状态：右上角小徽章，不占垂直空间 -->
+      <div class="sys-status" :class="appStatus.cls">
+        <span class="status-dot"></span>
+        <span class="status-text">{{ appStatus.text }}</span>
+      </div>
       <div class="login-header">
         <div class="logo">
           <span class="logo-text">{{ BRAND.logo }} {{ BRAND.title }}</span>
@@ -103,11 +108,6 @@
           </el-button>
         </el-form-item>
       </el-form>
-
-      <div class="sys-status" :class="appStatus.cls">
-        <span class="status-dot"></span>
-        <span class="status-text">{{ appStatus.text }}</span>
-      </div>
     </div>
 
     <div class="bg-decorations">
@@ -281,7 +281,10 @@ const handleLogin = async () => {
     const res = await login({ ...loginForm, captchaToken: captchaToken.value });
     if (res.success && res.data?.token) {
       userStore.setSession(res.data);
-      router.push('/');
+      // 首次改密 / 密码过期：强制进入改密页，服务端网关同步拦截其它接口
+      const needChange = !!(res.data as any).mustChangePassword;
+      localStorage.setItem('passwordChangeRequired', needChange ? '1' : '0');
+      router.push(needChange ? '/change-password' : '/');
     } else {
       ElMessage.error(res.message || '用户名或密码错误');
       loginForm.captcha = '';

@@ -37,6 +37,24 @@ export const LOGIN_MODULES = [
   { name: '导出任务中心', bg: 'rgba(249,115,22,.15)', icon: ICON('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>', '#ea580c') },
   { name: '数据大屏配置', bg: 'rgba(56,189,248,.15)', icon: ICON('<path d="M3 20V10M9 20V4M15 20v-7M21 20H2"/>', '#38bdf8') },
   { name: '通知规则', bg: 'rgba(239,68,68,.14)', icon: ICON('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>', '#dc2626') },
+  { name: '能力使用看板', bg: 'rgba(16,185,129,.15)', icon: ICON('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9zM3 9h2M3 15h2M19 9h2M19 15h2M9 3v2M15 3v2M9 19v2M15 19v2"/>', '#10b981') },
+  // —— 第二批 16 项功能导览 ——
+  { name: '审批中心', bg: 'rgba(34,197,94,.14)', icon: ICON('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>', '#16a34a') },
+  { name: '公告管理', bg: 'rgba(234,179,8,.15)', icon: ICON('<path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>', '#ca8a04') },
+  { name: '组织通讯录', bg: 'rgba(59,130,246,.14)', icon: ICON('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', '#2563eb') },
+  { name: '日程日历', bg: 'rgba(20,184,166,.14)', icon: ICON('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', '#0d9488') },
+  { name: '日志检索', bg: 'rgba(100,116,139,.15)', icon: ICON('<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>', '#475569') },
+  { name: '链路追踪', bg: 'rgba(139,92,246,.14)', icon: ICON('<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h4l3-6h3M7 12l4 6h6"/>', '#7c3aed') },
+  { name: '服务健康聚合', bg: 'rgba(16,185,129,.15)', icon: ICON('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', '#059669') },
+  { name: '报表设计器', bg: 'rgba(56,189,248,.15)', icon: ICON('<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="8"/><rect x="12" y="6" width="3" height="12"/><rect x="17" y="13" width="3" height="5"/>', '#0284c7') },
+  { name: '数据库连接管理', bg: 'rgba(30,90,168,.15)', icon: ICON('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>', '#1E5AA8') },
+  { name: '数据归档管理', bg: 'rgba(217,119,6,.14)', icon: ICON('<path d="M21 8v13H3V3h11l7 5z"/><path d="M3 8h7l2 3h9"/>', '#b45309') },
+  { name: '密钥轮换看板', bg: 'rgba(239,68,68,.14)', icon: ICON('<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>', '#dc2626') },
+  { name: '双因素策略', bg: 'rgba(79,70,229,.14)', icon: ICON('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', '#4f46e5') },
+  { name: '审计时间线回放', bg: 'rgba(15,118,110,.15)', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', '#0f766e') },
+  { name: '权限申请审批', bg: 'rgba(190,24,93,.14)', icon: ICON('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>', '#be185d') },
+  { name: '主题编辑器', bg: 'rgba(219,39,119,.14)', icon: ICON('<circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0 0 20 3 3 0 0 0 0-6 2 2 0 0 1 0-4h4a4 4 0 0 0 4-4 6 6 0 0 0-6-6z"/>', '#db2777') },
+  { name: '首页卡片编排', bg: 'rgba(245,158,11,.15)', icon: ICON('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>', '#d97706') },
 ];
 
 // ============ 登录页每日寄语（按年内天数取模轮播）============
@@ -81,6 +99,36 @@ export const SIDE_MENUS = [
   { id: 21, name: '导出任务中心', path: '/export-center', icon: 'folder' },
   { id: 22, name: '数据大屏配置', path: '/screen-manage', icon: 'bar-chart' },
   { id: 23, name: '通知规则', path: '/notification-rules', icon: 'bell' },
+  { id: 24, name: '能力使用看板', path: '/capability-usage', icon: 'monitor' },
+  // —— 第二批 16 项功能（业务/运维/数据/安全/体验）——
+  { id: 25, name: '审批中心', path: '/approval-center', icon: 'quality' },
+  { id: 26, name: '公告管理', path: '/announcements', icon: 'bell' },
+  { id: 27, name: '组织通讯录', path: '/contacts', icon: 'email' },
+  { id: 28, name: '日程日历', path: '/calendar', icon: 'clock' },
+  { id: 29, name: '日志检索', path: '/log-search', icon: 'clipboard' },
+  { id: 30, name: '链路追踪', path: '/traces', icon: 'monitor' },
+  { id: 31, name: '服务健康聚合', path: '/health-dashboard', icon: 'monitor' },
+  { id: 32, name: '报表设计器', path: '/report-designer', icon: 'bar-chart' },
+  { id: 33, name: '数据库连接管理', path: '/datasources', icon: 'database' },
+  { id: 34, name: '数据归档管理', path: '/data-archive', icon: 'folder' },
+  { id: 35, name: '密钥轮换看板', path: '/key-rotation', icon: 'key' },
+  { id: 36, name: '双因素策略', path: '/mfa-policy', icon: 'key' },
+  { id: 37, name: '审计时间线回放', path: '/audit-timeline', icon: 'clipboard' },
+  { id: 38, name: '权限申请审批', path: '/access-request', icon: 'setting' },
+  { id: 39, name: '主题编辑器', path: '/theme-editor', icon: 'palette' },
+  { id: 40, name: '首页卡片编排', path: '/home-cards', icon: 'quality' },
+];
+
+// ============ 侧边栏一级分组（仿企业管理分组卡片式）============
+// SIDE_MENUS 保持扁平（一致性自检只扫顶层对象）；此处按 id 归组，
+// 二开新增菜单时把 id 加进对应分组即可，未归组的菜单会自动进「其他」分组兜底。
+export const MENU_GROUPS = [
+  { key: 'office', name: '日常办公', icon: 'folder', defaultOpen: true, ids: [1, 2, 25, 26, 27, 28] },
+  { key: 'system', name: '系统管理', icon: 'setting', defaultOpen: true, ids: [4, 5, 8, 13, 11, 12, 23, 9] },
+  { key: 'ops', name: '运维监控', icon: 'monitor', defaultOpen: false, ids: [7, 29, 30, 31, 21] },
+  { key: 'security', name: '安全合规', icon: 'shield', defaultOpen: false, ids: [19, 20, 37, 35, 36, 38, 3] },
+  { key: 'data', name: '数据与报表', icon: 'database', defaultOpen: false, ids: [32, 33, 34, 22] },
+  { key: 'platform', name: '平台与开发', icon: 'grid', defaultOpen: false, ids: [15, 16, 17, 18, 24, 6, 10, 14, 39, 40] },
 ];
 
 // ============ 系统管理 - Tab 配置 ============
@@ -178,7 +226,7 @@ export const WEATHER = {
 // 后端 notifications.type 存英文枚举，这里映射成图标/颜色/文案。
 // 新项目加通知类型：后端插入时换 type 值 + 这里加一条即可。
 export const NOTIFICATION_TYPES: Record<string, { label: string; icon: string; color: string }> = {
-  system:   { label: '系统',   icon: '⚙', color: '#667eea' },
+  system:   { label: '系统',   icon: '⚙', color: '#185fa5' },
   backup:   { label: '备份',   icon: '💾', color: '#0f9d76' },
   user:     { label: '用户',   icon: '👤', color: '#7c3aed' },
   security: { label: '安全',   icon: '🔐', color: '#dc2626' },

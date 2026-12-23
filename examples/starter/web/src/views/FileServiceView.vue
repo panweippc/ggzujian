@@ -198,7 +198,7 @@ onMounted(() => { load(); loadDriver(); });
 .fs-view { padding: 20px 22px; }
 .fs-body { margin-top: 16px; }
 .fs-tip { background: #eef3ff; border: 1px solid #dbe6ff; color: #4a5a78; border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }
-.fs-tip code { background: #fff; color: #667eea; padding: 1px 5px; border-radius: 3px; }
+.fs-tip code { background: #fff; color: #185fa5; padding: 1px 5px; border-radius: 3px; }
 .upload-card { display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(16,42,82,.07); flex-wrap: wrap; }
 .upload-hint { font-size: 12px; color: #909399; }
 .upload-progress { width: 100%; display: flex; align-items: center; gap: 12px; }

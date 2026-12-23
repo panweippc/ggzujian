@@ -1,0 +1,166 @@
+{
+  "$comment": "底座能力注册表（单一数据源）。前端 config/DynamicSidebar、后端 feature flag 种子、静态使用分析脚本、运行时能力看板均读此文件。新增/裁剪能力只需改这里 + 同步 router.ts/config.ts。optional=true 表示可被业务项目关闭；core=true 表示底座核心不可关闭。",
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "workbench", "name": "工作台", "category": "核心", "menuPath": "/", "routeName": "home",
+      "view": "HomeView.vue", "apiPrefixes": [], "packages": [], "core": true, "optional": false, "defaultOn": true
+    },
+    {
+      "id": "messages", "name": "消息中心", "category": "核心", "menuPath": "/messages", "routeName": "messages",
+      "view": "MessageCenterView.vue", "apiPrefixes": ["/api/notifications"], "packages": [], "core": true, "optional": false, "defaultOn": true
+    },
+    {
+      "id": "operation-log", "name": "操作日志", "category": "核心", "menuPath": "/logs", "routeName": "logs",
+      "view": "OperationLogView.vue", "apiPrefixes": ["/api/logs"], "packages": [], "core": true, "optional": false, "defaultOn": true
+    },
+    {
+      "id": "system", "name": "系统管理", "category": "核心", "menuPath": "/system", "routeName": "system",
+      "view": "SystemManagementView.vue", "apiPrefixes": ["/api/users", "/api/roles", "/api/menus", "/api/permissions", "/api/backup"], "packages": [], "core": true, "optional": false, "defaultOn": true
+    },
+    {
+      "id": "security", "name": "安全设置", "category": "核心", "menuPath": "/security", "routeName": "security",
+      "view": "SecuritySettingsView.vue", "apiPrefixes": ["/api/security"], "packages": ["auth-kit/security"], "core": true, "optional": false, "defaultOn": true
+    },
+    {
+      "id": "components", "name": "公共组件", "category": "核心", "menuPath": "/components", "routeName": "components",
+      "view": "ComponentsView.vue", "apiPrefixes": [], "packages": ["admin-ui/components"], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "monitor", "name": "系统监控", "category": "运维", "menuPath": "/monitor", "routeName": "monitor",
+      "view": "MonitorView.vue", "apiPrefixes": ["/api/metrics", "/api/health"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "config-center", "name": "配置中心", "category": "核心", "menuPath": "/config", "routeName": "config",
+      "view": "ConfigView.vue", "apiPrefixes": ["/api/configs"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "tasks", "name": "定时任务", "category": "运维", "menuPath": "/tasks", "routeName": "tasks",
+      "view": "TaskView.vue", "apiPrefixes": ["/api/tasks"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "api-docs", "name": "接口文档", "category": "开发", "menuPath": "/api-docs", "routeName": "apiDocs",
+      "view": "ApiDocsView.vue", "apiPrefixes": ["/api/api-docs.json"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "files", "name": "文件服务", "category": "扩展", "menuPath": "/files", "routeName": "files",
+      "view": "FileServiceView.vue", "apiPrefixes": ["/api/files"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "message-channels", "name": "消息通道", "category": "扩展", "menuPath": "/message-channels", "routeName": "messageChannels",
+      "view": "MessageChannelView.vue", "apiPrefixes": ["/api/message-channels"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "base-data", "name": "基础数据", "category": "扩展", "menuPath": "/base-data", "routeName": "baseData",
+      "view": "BaseDataView.vue", "apiPrefixes": ["/api/dicts"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "component-docs", "name": "组件文档", "category": "开发", "menuPath": "/component-docs", "routeName": "componentDocs",
+      "view": "ComponentDocsView.vue", "apiPrefixes": ["/api/api-docs.json"], "packages": ["admin-ui/components"], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "workflow", "name": "工作流", "category": "扩展", "menuPath": "/workflow", "routeName": "workflow",
+      "view": "WorkflowView.vue", "apiPrefixes": ["/api/cap"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "platform", "name": "平台能力", "category": "平台", "menuPath": "/platform", "routeName": "platform",
+      "view": "PlatformView.vue", "apiPrefixes": ["/api/platform"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "ai-ops", "name": "AI 运维", "category": "平台", "menuPath": "/ai-ops", "routeName": "aiOps",
+      "view": "AIOpsView.vue", "apiPrefixes": ["/api/platform", "/api/feature-flags"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "low-code", "name": "低代码搭建", "category": "平台", "menuPath": "/low-code", "routeName": "lowCode",
+      "view": "LowCodeView.vue", "apiPrefixes": ["/api/forms"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "security-check", "name": "安全自检", "category": "安全", "menuPath": "/security-check", "routeName": "securityCheck",
+      "view": "SecurityCheckView.vue", "apiPrefixes": ["/api/security-check"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "audit-chain", "name": "审计链看板", "category": "安全", "menuPath": "/audit-chain", "routeName": "auditChain",
+      "view": "AuditChainView.vue", "apiPrefixes": ["/api/audit-chain"], "packages": ["auth-kit/audit"], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "export-center", "name": "导出任务中心", "category": "扩展", "menuPath": "/export-center", "routeName": "exportCenter",
+      "view": "ExportCenterView.vue", "apiPrefixes": ["/api/cap/exports"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "screen-manage", "name": "数据大屏配置", "category": "扩展", "menuPath": "/screen-manage", "routeName": "screenManage",
+      "view": "ScreenManageView.vue", "apiPrefixes": ["/api/screens"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "notification-rules", "name": "通知规则", "category": "扩展", "menuPath": "/notification-rules", "routeName": "notificationRules",
+      "view": "NotificationRulesView.vue", "apiPrefixes": ["/api/notification-rules"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "capability-usage", "name": "能力使用看板", "category": "平台", "menuPath": "/capability-usage", "routeName": "capabilityUsage",
+      "view": "CapabilityUsageView.vue", "apiPrefixes": ["/api/capabilities"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "approval-center", "name": "审批中心", "category": "业务", "menuPath": "/approval-center", "routeName": "approvalCenter",
+      "view": "ApprovalCenterView.vue", "apiPrefixes": ["/workflows/tasks/mine", "/notifications/pending-results"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "announcement", "name": "公告管理", "category": "业务", "menuPath": "/announcements", "routeName": "announcements",
+      "view": "AnnouncementView.vue", "apiPrefixes": ["/modules/announcement"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "contacts", "name": "组织通讯录", "category": "业务", "menuPath": "/contacts", "routeName": "contacts",
+      "view": "ContactsView.vue", "apiPrefixes": ["/employees", "/departments"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "calendar", "name": "日程日历", "category": "业务", "menuPath": "/calendar", "routeName": "calendar",
+      "view": "CalendarView.vue", "apiPrefixes": ["/modules/calendar"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "log-search", "name": "日志检索", "category": "运维", "menuPath": "/log-search", "routeName": "logSearch",
+      "view": "LogSearchView.vue", "apiPrefixes": ["/logs", "/observability/logs"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "trace-explorer", "name": "链路追踪", "category": "运维", "menuPath": "/traces", "routeName": "traces",
+      "view": "TraceView.vue", "apiPrefixes": ["/observability/traces", "/observability/sampling"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "health-dashboard", "name": "服务健康聚合", "category": "运维", "menuPath": "/health-dashboard", "routeName": "healthDashboard",
+      "view": "HealthDashboardView.vue", "apiPrefixes": ["/platform/status", "/resilience/circuit", "/resilience/cache/stats"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "report-designer", "name": "报表设计器", "category": "数据", "menuPath": "/report-designer", "routeName": "reportDesigner",
+      "view": "ReportDesignerView.vue", "apiPrefixes": ["/modules/report", "/reports"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "datasource", "name": "数据库连接管理", "category": "数据", "menuPath": "/datasources", "routeName": "datasources",
+      "view": "DataSourceView.vue", "apiPrefixes": ["/cap/dialects", "/cap/external/config"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "data-archive", "name": "数据归档管理", "category": "数据", "menuPath": "/data-archive", "routeName": "dataArchive",
+      "view": "DataArchiveView.vue", "apiPrefixes": ["/cap/archive"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "key-rotation", "name": "密钥轮换看板", "category": "安全", "menuPath": "/key-rotation", "routeName": "keyRotation",
+      "view": "KeyRotationView.vue", "apiPrefixes": ["/modules/key-rotation", "/api-keys"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "mfa-policy", "name": "双因素策略", "category": "安全", "menuPath": "/mfa-policy", "routeName": "mfaPolicy",
+      "view": "MfaPolicyView.vue", "apiPrefixes": ["/totp/status", "/configs"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "audit-timeline", "name": "审计时间线回放", "category": "安全", "menuPath": "/audit-timeline", "routeName": "auditTimeline",
+      "view": "AuditTimelineView.vue", "apiPrefixes": ["/audit/logs/enhanced", "/cap/snapshots"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "access-request", "name": "权限申请审批", "category": "安全", "menuPath": "/access-request", "routeName": "accessRequest",
+      "view": "AccessRequestView.vue", "apiPrefixes": ["/modules/access-request", "/delegations"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "theme-editor", "name": "主题编辑器", "category": "体验", "menuPath": "/theme-editor", "routeName": "themeEditor",
+      "view": "ThemeEditorView.vue", "apiPrefixes": ["/configs"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    },
+    {
+      "id": "home-cards", "name": "首页卡片编排", "category": "体验", "menuPath": "/home-cards", "routeName": "homeCards",
+      "view": "HomeCardsView.vue", "apiPrefixes": ["/modules/home-cards", "/screens"], "packages": [], "core": false, "optional": true, "defaultOn": true
+    }
+  ]
+}

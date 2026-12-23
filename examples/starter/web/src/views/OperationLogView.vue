@@ -223,6 +223,6 @@ onMounted(loadLogs);
 .trace-detail { margin-top: 10px; padding: 12px 16px; background: #f7f9fc; border-radius: 8px; }
 .trace-row { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; font-size: 13px; }
 .trace-key { min-width: 72px; color: #909399; flex-shrink: 0; }
-.trace-id { color: #667eea; font-size: 12px; word-break: break-all; }
+.trace-id { color: #185fa5; font-size: 12px; word-break: break-all; }
 .trace-code { margin: 0; font-size: 12px; color: #606266; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; background: #fff; padding: 6px 8px; border-radius: 4px; flex: 1; }
 </style>

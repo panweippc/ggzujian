@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { adminOnly } from '../middleware/role.js';
+import { adminOnly, isAdmin } from '../middleware/role.js';
 
 function ok(res, data, status = 200) {
   res.status(status).json({ success: true, code: 0, data });
@@ -31,6 +31,19 @@ function handle(fn) {
 /** 只透传 body 中显式出现的布尔字段，避免 undefined 被强制成 false 而触发真实归档 */
 function pickBool(body, key) {
   return Object.prototype.hasOwnProperty.call(body || {}, key) ? Boolean(body[key]) : undefined;
+}
+
+/**
+ * IDOR 防护：导出任务按提交者归属隔离。管理员可访问全部；其他用户仅能访问自己提交的。
+ * getJob 返回统一响应体 { success, data }，真实任务在 data 里。
+ */
+function assertJobOwner(req, jobResult) {
+  if (!jobResult?.success || !jobResult?.data) return { error: '任务不存在', status: 404 };
+  if (isAdmin(req)) return { job: jobResult.data };
+  const owner = String(jobResult.data.requestedBy || '').trim();
+  const me = String(req.user?.name || req.user?.username || '').trim();
+  if (owner && owner === me) return { job: jobResult.data };
+  return { error: '无权访问此导出任务', status: 403 };
 }
 
 export default function createCapabilitiesRouter(services = {}) {
@@ -128,8 +141,10 @@ export default function createCapabilitiesRouter(services = {}) {
   }));
 
   router.get('/cap/exports/:id/download', handle(async (req, res) => {
-    const job = await exportQueue.getJob(req.params.id);
-    const rel = job?.data?.downloadPath || job?.downloadPath;
+    const result = await exportQueue.getJob(req.params.id);
+    const owned = assertJobOwner(req, result);
+    if (owned.error) return fail(res, new Error(owned.error), owned.status);
+    const rel = owned.job.downloadPath;
     if (!rel) return fail(res, new Error('任务尚无导出文件'), 404);
     const abs = path.resolve(workDir, rel);
     if (!abs.startsWith(path.resolve(workDir) + path.sep)) return fail(res, new Error('非法下载路径'), 400);
@@ -138,10 +153,16 @@ export default function createCapabilitiesRouter(services = {}) {
   }));
 
   router.get('/cap/exports/:id', handle(async (req, res) => {
-    ok(res, await exportQueue.getJob(req.params.id));
+    const result = await exportQueue.getJob(req.params.id);
+    const owned = assertJobOwner(req, result);
+    if (owned.error) return fail(res, new Error(owned.error), owned.status);
+    ok(res, result); // 保持原响应结构（data 为 getJob 结果），仅前置归属校验
   }));
 
   router.post('/cap/exports/:id/cancel', handle(async (req, res) => {
+    const result = await exportQueue.getJob(req.params.id);
+    const owned = assertJobOwner(req, result);
+    if (owned.error) return fail(res, new Error(owned.error), owned.status);
     ok(res, await exportQueue.cancel(req.params.id));
   }));
 

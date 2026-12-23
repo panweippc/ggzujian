@@ -2,6 +2,8 @@
   <div class="change-password-page">
     <div class="page-card">
       <h2>修改密码</h2>
+      <el-alert v-if="forceChange" type="warning" :closable="false" show-icon
+        title="根据系统密码安全策略，您需要先修改当前密码才能继续使用系统。" style="margin-top: 12px;" />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" style="max-width: 420px; margin-top: 20px;">
         <el-form-item label="旧密码" prop="oldPassword">
           <el-input v-model="form.oldPassword" type="password" show-password placeholder="请输入旧密码" />
@@ -16,7 +18,7 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="submitting" @click="submit">确认修改</el-button>
-          <el-button @click="$router.push('/')">返回</el-button>
+          <el-button v-if="!forceChange" @click="$router.push('/')">返回</el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -68,6 +70,8 @@ const rules = {
 
 // 当前用户名（密码强度组件用于校验"不含用户名"）
 const username = computed(() => localStorage.getItem('username') || '')
+// 首次改密 / 密码过期：不允许跳过
+const forceChange = computed(() => localStorage.getItem('passwordChangeRequired') === '1')
 
 const submit = async () => {
   const valid = await formRef.value?.validate().catch(() => false)

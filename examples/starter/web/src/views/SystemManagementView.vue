@@ -66,7 +66,7 @@ function goPermissions(role: any) {
 /* 页头 */
 .page-header { margin-bottom: 20px; }
 .section-title { font-size: 22px; font-weight: 700; color: #1f2d3d; display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-.title-icon { width: 30px; height: 30px; color: #667eea; display: flex; align-items: center; }
+.title-icon { width: 30px; height: 30px; color: #185fa5; display: flex; align-items: center; }
 .title-icon svg { width: 100%; height: 100%; }
 .page-subtitle { font-size: 13px; color: #909399; margin: 0; }
 
@@ -79,8 +79,8 @@ function goPermissions(role: any) {
   cursor: pointer; border: none; background: none; border-bottom: 2px solid transparent;
   transition: all .25s; font-family: inherit; white-space: nowrap;
 }
-.tab-btn:hover { color: #667eea; background: rgba(102, 126, 234, .05); }
-.tab-btn.active { color: #667eea; border-bottom-color: #667eea; background: #fff; font-weight: 700; }
+.tab-btn:hover { color: #185fa5; background: rgba(24, 95, 165, .05); }
+.tab-btn.active { color: #185fa5; border-bottom-color: #185fa5; background: #fff; font-weight: 700; }
 .tab-icon { font-size: 17px; }
 .tab-content { padding: 22px; min-height: 260px; }
 </style>

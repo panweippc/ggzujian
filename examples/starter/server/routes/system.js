@@ -19,6 +19,7 @@ import {
   generateRandomPassword, getOperator, createOperationLog
 } from '@panweippc/auth-kit';
 import { writeAudit } from '../middleware/audit.js';
+import { assertPasswordNotReused, recordPasswordChange, markPasswordChangeRequired } from '../services/password-policy.js';
 import { adminOnly, isAdmin } from '../middleware/role.js';
 import { createFieldCrypto } from '../services/field-crypto.js';
 import { encryptRow, decryptRow } from '../services/sensitive-fields.js';
@@ -393,10 +394,11 @@ router.post('/employees', adminOnly, verifyAdminPassword, async (req, res) => {
     // 同步创建登录账号（bcrypt 哈希 + token_version）
     const [exist] = await pool.execute('SELECT id FROM users WHERE username = ?', [name]);
     if (!exist.length) {
-      await pool.execute('INSERT INTO users (username,password,role,token_version) VALUES (?,?,?,0)', [name, hashPassword(String(initPwd)), 'user']);
+      await pool.execute('INSERT INTO users (username,password,role,token_version,must_change_password) VALUES (?,?,?,0,1)', [name, hashPassword(String(initPwd)), 'user']);
     } else if (!autoGen) {
-      await pool.execute('UPDATE users SET password = ? WHERE username = ?', [hashPassword(String(initPwd)), name]);
+      await pool.execute('UPDATE users SET password = ?, must_change_password = 1 WHERE username = ?', [hashPassword(String(initPwd)), name]);
     }
+    await markPasswordChangeRequired(pool, name);
     audit(pool, req, { action: 'create', module: 'employee', targetId: r.insertId, targetName: name, detail: `添加用户: ${name}` });
     pushNotification(pool, { recipient: '*', type: 'user', title: '新增用户', content: `${operator(req)} 添加了用户「${name}」`, link: '/system' });
     res.json({ success: true, message: '用户添加成功', data: { id: r.insertId }, initialPassword: autoGen ? initPwd : undefined });
@@ -453,7 +455,8 @@ router.post('/employees/:name/reset-password', adminOnly, verifyAdminPassword, a
     const newPwd = generateRandomPassword(14);
     const [exist] = await pool.execute('SELECT id FROM users WHERE username = ?', [req.params.name]);
     if (!exist.length) return res.status(404).json({ success: false, message: '登录账号不存在' });
-    await pool.execute('UPDATE users SET password = ?, token_version = token_version + 1 WHERE username = ?', [hashPassword(newPwd), req.params.name]);
+    await recordPasswordChange(pool, { username: req.params.name, newPassword: newPwd, forceFirst: true, hash: hashPassword(newPwd) });
+    await markPasswordChangeRequired(pool, req.params.name);
     audit(pool, req, { action: 'reset_password', module: 'employee', targetName: req.params.name, detail: `重置用户密码: ${req.params.name}` });
     res.json({ success: true, message: '密码重置成功', password: newPwd });
   } catch (e) { res.status(500).json({ success: false, message: '重置密码失败' }); }
@@ -658,7 +661,9 @@ router.post('/user/change-password', pwdLimiter, async (req, res) => {
     if (!users.length) return res.json({ success: false, message: '用户不存在' });
     if (!verifyPassword(oldPassword, users[0].password)) return res.json({ success: false, message: '旧密码错误' });
     if (verifyPassword(newPassword, users[0].password)) return res.json({ success: false, message: '新密码不能与旧密码相同' });
-    await pool.execute('UPDATE users SET password = ?, token_version = token_version + 1 WHERE username = ?', [hashPassword(String(newPassword)), username]);
+    const reuseErr = await assertPasswordNotReused(pool, username, newPassword).catch(() => null);
+    if (reuseErr) return res.json({ success: false, message: reuseErr });
+    await recordPasswordChange(pool, { username, newPassword, forceFirst: false, hash: hashPassword(String(newPassword)) });
     // 改密应踢该用户全部设备：清掉所有会话行（配合 token_version+1 双保险）
     await req.app.locals.sessionOps?.clearUserSessions(pool, username).catch(() => {});
     audit(pool, req, { action: 'change_password', module: 'auth', targetName: username, detail: `用户修改密码: ${username}` });

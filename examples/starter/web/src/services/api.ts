@@ -45,6 +45,15 @@ api.interceptors.response.use((response) => {
   if (tid) lastTraceId = tid;
   return response;
 });
+// 密码策略：服务端判定需强制改密（首次改密/过期）时，统一跳转改密页
+api.interceptors.response.use(undefined, (error) => {
+  const data = error?.response?.data;
+  if (data?.code === 'PASSWORD_CHANGE_REQUIRED' || data?.mustChangePassword) {
+    localStorage.setItem('passwordChangeRequired', '1');
+    if (window.location.pathname !== '/change-password') window.location.href = '/change-password';
+  }
+  return Promise.reject(error);
+});
 
 // ===== 认证 =====
 export const getCaptcha = async () => {
@@ -55,7 +64,7 @@ export const getCaptcha = async () => {
 export interface LoginResult {
   success: boolean;
   message?: string;
-  data?: { token: string; username: string; role: string };
+  data?: { token: string; username: string; role: string; mustChangePassword?: boolean; passwordExpired?: boolean; passwordDaysLeft?: number | null };
 }
 
 export const login = (payload: { username: string; password: string; captcha: string; captchaToken: string }) =>
@@ -315,6 +324,10 @@ export const opsApi = {
   circuit: () => api.get('/resilience/circuit').then((r) => r.data),
   cacheStats: () => api.get('/resilience/cache/stats').then((r) => r.data),
   featureFlags: () => api.get('/feature-flags').then((r) => r.data),
+  // 能力注册表：可选启停 + 使用看板
+  capabilities: () => api.get('/capabilities').then((r) => r.data),
+  capabilityUsage: () => api.get('/capabilities/usage').then((r) => r.data),
+  toggleCapability: (id: string, enabled: boolean) => api.post(`/capabilities/${encodeURIComponent(id)}/toggle`, { enabled }).then((r) => r.data),
   logs: (file: string, lines: number) => api.get('/observability/logs', { params: { file, lines } }).then((r) => r.data),
   traces: () => api.get('/observability/traces').then((r) => r.data),
   sampling: () => api.get('/observability/sampling').then((r) => r.data),
@@ -410,6 +423,19 @@ export const capabilitiesApi = {
     a.href = url; a.download = name; a.click();
     URL.revokeObjectURL(url);
   },
+};
+
+// ===== 通用模块数据基座（公告/日程/报表/连接/密钥/权限申请/首页编排）=====
+// 支持的模块端点（能力使用分析据此核验 apiPrefixes 消费者）：
+// /modules/announcement /modules/calendar /modules/report /modules/datasource
+// /modules/key-rotation /modules/access-request /modules/home-cards
+export const moduleDataApi = {
+  list: (module: string) => api.get(`/modules/${encodeURIComponent(module)}`).then((r) => r.data),
+  get: (module: string, id: string) => api.get(`/modules/${encodeURIComponent(module)}/${encodeURIComponent(id)}`).then((r) => r.data),
+  create: (module: string, form: any) => api.post(`/modules/${encodeURIComponent(module)}`, form).then((r) => r.data),
+  update: (module: string, id: string, form: any) => api.put(`/modules/${encodeURIComponent(module)}/${encodeURIComponent(id)}`, form).then((r) => r.data),
+  remove: (module: string, id: string) => api.delete(`/modules/${encodeURIComponent(module)}/${encodeURIComponent(id)}`).then((r) => r.data),
+  seed: (module: string, items: any[]) => api.post(`/modules/${encodeURIComponent(module)}/seed`, { items }).then((r) => r.data),
 };
 
 export default api;

@@ -1,11 +1,13 @@
 <template>
   <div class="layout">
-    <DynamicSidebar v-if="!isMobile" :collapsed="layout.sidebarCollapsed" />
+    <!-- 侧栏：全站常驻（首页与所有菜单页都保留左侧菜单栏） -->
+    <DynamicSidebar v-if="!isMobile" :collapsed="layout.sidebarCollapsed" @open-settings="settingsVisible = true" />
     <el-drawer v-else v-model="mobileDrawer" direction="ltr" :with-header="false" size="240px" class="mobile-drawer">
-      <DynamicSidebar :collapsed="false" />
+      <DynamicSidebar :collapsed="false" @open-settings="settingsVisible = true" />
     </el-drawer>
     <div class="main">
-      <header class="topbar">
+      <!-- 完整顶栏：仅首页显示；进入任意菜单后隐藏，由页面自带工具栏充当顶部 -->
+      <header v-if="!immersive" class="topbar">
         <div class="brand">
           <button type="button" class="collapse-btn" :title="isMobile ? '打开菜单' : '收起/展开侧边栏'" @click="onToggleSidebar">☰</button>
           <span class="logo-mark">{{ BRAND.logo }}</span>
@@ -44,7 +46,7 @@
         </div>
       </header>
 
-      <TabBar v-if="layout.showTabs" @refresh="refreshView" />
+      <TabBar v-if="layout.showTabs && !immersive" @refresh="refreshView" />
 
       <main class="content">
         <router-view v-slot="{ Component, route: r }">
@@ -84,6 +86,11 @@ const { layout, updateLayout } = useTheme();
 const initial = computed(() => (userStore.displayName ? userStore.displayName.charAt(0).toUpperCase() : 'U'));
 const settingsVisible = ref(false);
 const refreshing = ref(false);
+
+// ===== 新模式：侧栏全站常驻；完整顶栏只在首页显示，进入任意菜单后由页面自带工具栏充当顶部 =====
+// 经典模式(layoutMode=classic)下所有页面仍显示完整顶栏 + TabBar（保留旧行为可切回）
+const isHome = computed(() => route.path === '/' || route.name === 'home');
+const immersive = computed(() => layout.value.layoutMode === 'immersive' && !isHome.value);
 
 // ===== 多端适配：窄屏（<900px）侧边栏改为抽屉 =====
 const MOBILE_BREAKPOINT = 900;
@@ -125,7 +132,7 @@ function onCommand(cmd: string) {
 .topbar {
   height: 56px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 18px; position: relative; background: var(--topbar-bg);
-  box-shadow: 0 1px 8px rgba(102, 126, 234, 0.12); border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 1px 8px rgba(24, 95, 165, 0.12); border-bottom: 1px solid var(--border-color);
 }
 .brand { display: flex; align-items: center; gap: 10px; z-index: 1; }
 .collapse-btn {
@@ -136,7 +143,7 @@ function onCommand(cmd: string) {
 .logo-mark {
   font-size: 22px; color: #fff; background: linear-gradient(135deg, var(--primary-gradient-start), var(--primary-gradient-end));
   width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
-  box-shadow: 0 3px 10px rgba(102, 126, 234, 0.35);
+  box-shadow: 0 3px 10px rgba(24, 95, 165, 0.35);
 }
 .brand-name {
   font-size: 18px; font-weight: 700; letter-spacing: 1px;

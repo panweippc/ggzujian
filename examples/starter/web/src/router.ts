@@ -29,6 +29,23 @@ import AuditChainView from './views/AuditChainView.vue';
 import ExportCenterView from './views/ExportCenterView.vue';
 import ScreenView from './views/ScreenView.vue';
 import ScreenManageView from './views/ScreenManageView.vue';
+import CapabilityUsageView from './views/CapabilityUsageView.vue';
+import ApprovalCenterView from './views/ApprovalCenterView.vue';
+import AnnouncementView from './views/AnnouncementView.vue';
+import ContactsView from './views/ContactsView.vue';
+import CalendarView from './views/CalendarView.vue';
+import LogSearchView from './views/LogSearchView.vue';
+import TraceView from './views/TraceView.vue';
+import HealthDashboardView from './views/HealthDashboardView.vue';
+import ReportDesignerView from './views/ReportDesignerView.vue';
+import DataSourceView from './views/DataSourceView.vue';
+import DataArchiveView from './views/DataArchiveView.vue';
+import KeyRotationView from './views/KeyRotationView.vue';
+import MfaPolicyView from './views/MfaPolicyView.vue';
+import AuditTimelineView from './views/AuditTimelineView.vue';
+import AccessRequestView from './views/AccessRequestView.vue';
+import ThemeEditorView from './views/ThemeEditorView.vue';
+import HomeCardsView from './views/HomeCardsView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -68,6 +85,23 @@ const router = createRouter({
         { path: 'audit-chain', name: 'auditChain', component: AuditChainView, meta: { title: '审计链看板' } },
         { path: 'export-center', name: 'exportCenter', component: ExportCenterView, meta: { title: '导出任务中心' } },
         { path: 'screen-manage', name: 'screenManage', component: ScreenManageView, meta: { title: '数据大屏配置' } },
+        { path: 'capability-usage', name: 'capabilityUsage', component: CapabilityUsageView, meta: { title: '能力使用看板' } },
+        { path: 'approval-center', name: 'approvalCenter', component: ApprovalCenterView, meta: { title: '审批中心' } },
+        { path: 'announcements', name: 'announcements', component: AnnouncementView, meta: { title: '公告管理' } },
+        { path: 'contacts', name: 'contacts', component: ContactsView, meta: { title: '组织通讯录' } },
+        { path: 'calendar', name: 'calendar', component: CalendarView, meta: { title: '日程日历' } },
+        { path: 'log-search', name: 'logSearch', component: LogSearchView, meta: { title: '日志检索' } },
+        { path: 'traces', name: 'traces', component: TraceView, meta: { title: '链路追踪' } },
+        { path: 'health-dashboard', name: 'healthDashboard', component: HealthDashboardView, meta: { title: '服务健康聚合' } },
+        { path: 'report-designer', name: 'reportDesigner', component: ReportDesignerView, meta: { title: '报表设计器' } },
+        { path: 'datasources', name: 'datasources', component: DataSourceView, meta: { title: '数据库连接管理' } },
+        { path: 'data-archive', name: 'dataArchive', component: DataArchiveView, meta: { title: '数据归档管理' } },
+        { path: 'key-rotation', name: 'keyRotation', component: KeyRotationView, meta: { title: '密钥轮换看板' } },
+        { path: 'mfa-policy', name: 'mfaPolicy', component: MfaPolicyView, meta: { title: '双因素策略' } },
+        { path: 'audit-timeline', name: 'auditTimeline', component: AuditTimelineView, meta: { title: '审计时间线回放' } },
+        { path: 'access-request', name: 'accessRequest', component: AccessRequestView, meta: { title: '权限申请审批' } },
+        { path: 'theme-editor', name: 'themeEditor', component: ThemeEditorView, meta: { title: '主题编辑器' } },
+        { path: 'home-cards', name: 'homeCards', component: HomeCardsView, meta: { title: '首页卡片编排' } },
       ]
     }
   ]
@@ -81,7 +115,10 @@ const isPublicAuthPath = (path: string) =>
 router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem('token');
   if (to.meta.requiresAuth && !token) return next('/login');
-  if (to.path === '/login' && token) return next('/');
+  // 密码策略：首次改密/密码过期未完成时只能访问改密页
+  const pwdChangeRequired = localStorage.getItem('passwordChangeRequired') === '1';
+  if (token && pwdChangeRequired && to.path !== '/change-password') return next('/change-password');
+  if (to.path === '/login' && token) return next(pwdChangeRequired ? '/change-password' : '/');
   if (!token) return next();
 
   // RBAC：按角色菜单权限过滤（admin 全放行，见 userStore.canVisit）
@@ -89,6 +126,9 @@ router.beforeEach(async (to, from, next) => {
     const userStore = useUserStore();
     await userStore.loadPermissions();
     if (!userStore.canVisit(to.path)) return next('/');
+    // 能力开关不在这里阻塞：侧栏已按 enabled 过滤（点不到已关闭能力），
+    // 守卫里再 await 一次接口会让每次菜单点击都等网络，表现为"点了没反应"。
+    // 直接输 URL 进入已关闭能力由后端接口鉴权兜底，无需前端拦截。
   }
   next();
 });

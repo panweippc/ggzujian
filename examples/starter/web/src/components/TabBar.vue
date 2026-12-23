@@ -89,7 +89,7 @@ onUnmounted(() => { document.removeEventListener('click', closeMenu); window.rem
   font-size: 13px; color: var(--text-secondary); transition: all .2s;
 }
 .tab-item:hover { background: var(--hover-bg); }
-.tab-item.active { background: rgba(102,126,234,.08); border-color: rgba(102,126,234,.25); color: var(--primary-color); font-weight: 600; }
+.tab-item.active { background: rgba(24, 95, 165,.08); border-color: rgba(24, 95, 165,.25); color: var(--primary-color); font-weight: 600; }
 .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
 .tab-item.active .tab-dot { background: var(--primary-color); }
 .tab-close { border: none; background: none; color: var(--text-secondary); cursor: pointer; font-size: 11px; padding: 0 2px; font-family: inherit; }

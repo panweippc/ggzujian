@@ -3,7 +3,7 @@
     <PageHeaderBar title="定时任务">
       <template #actions>
         <el-button size="small" @click="load">刷新</el-button>
-        <el-button type="primary" size="small" @click="openCreate">新增任务</el-button>
+        <el-button v-if="isAdmin" type="primary" size="small" @click="openCreate">新增任务</el-button>
       </template>
     </PageHeaderBar>
 
@@ -24,10 +24,12 @@
         </el-table-column>
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
-            <el-switch :model-value="!!row.enabled" @change="(v:any)=>toggle(row, v)" style="margin-right:12px;vertical-align:middle" />
-            <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
+            <el-switch v-if="isAdmin" :model-value="!!row.enabled" @change="(v:any)=>toggle(row, v)" style="margin-right:12px;vertical-align:middle" />
+            <template v-if="isAdmin">
+              <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
+              <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+            </template>
             <el-button link type="warning" size="small" @click="openHistory(row)">执行日志</el-button>
-            <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -69,7 +71,11 @@
 
 <script setup lang="ts">
 import { statusTag, formatDateTime } from '../utils/ui-defaults';
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
+import { useUserStore } from '../stores/user';
+
+// 后端 tasks 写操作为 adminOnly；非管理员隐藏写按钮，保留只读的执行日志
+const isAdmin = computed(() => useUserStore().isAdmin);
 import { ElMessage } from 'element-plus';
 import { confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
@@ -135,7 +141,7 @@ onMounted(load);
 <style scoped>
 .task-view { min-height: 100%; display: flex; flex-direction: column; }
 .tv-body { padding: 20px 24px; flex: 1; }
-.tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 16px; }
+.tip-bar { background: rgba(24, 95, 165,.06); border: 1px solid rgba(24, 95, 165,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 16px; }
 code { background: var(--hover-bg); color: var(--primary-color); padding: 2px 6px; border-radius: 4px; }
 .cron-tip { font-size: 12px; color: #909399; line-height: 1.6; margin-top: 4px; }
 </style>

@@ -298,10 +298,10 @@ async function submitSmartForm() {
 .head-actions { display: flex; gap: 8px; align-items: center; }
 .demo-card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .result { margin-top: 14px; padding: 10px 14px; background: #f5f7fa; border-radius: 6px; font-size: 13px; color: #606266; }
-.result b { color: #667eea; }
+.result b { color: #185fa5; }
 .crop-demo { display: flex; gap: 30px; align-items: flex-start; margin-top: 16px; }
 .avatar-preview { display: flex; flex-direction: column; gap: 10px; align-items: center; color: #606266; font-size: 13px; }
 .excel-actions { display: flex; gap: 10px; margin-top: 16px; }
 .empty-hint { color: #c0c4cc; text-align: center; padding: 40px; font-size: 14px; }
-code { background: #f0f4ff; color: #667eea; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+code { background: #f0f4ff; color: #185fa5; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 </style>

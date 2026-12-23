@@ -61,6 +61,11 @@ runs:
       run: |
         node scripts/check-code-quality.mjs
         node scripts/check-compliance.mjs --out ../../docs/等保证据包.md
+        node scripts/check-level3.mjs
+        node scripts/check-new-modules.mjs
+        node scripts/check-password-policy.mjs
+        node scripts/check-security-hardening.mjs
+        node scripts/check-capability-usage.mjs
 
     - name: 扩展安全巡检（12 项：暴露面/基线/SQL/覆盖率/SBOM/分级/权限/备份/复杂度/依赖/TS/契约）
       shell: bash

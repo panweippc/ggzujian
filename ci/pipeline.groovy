@@ -54,6 +54,11 @@ def run(Map cfg = [:]) {
             sh 'node scripts/check-schema-drift.mjs --dry-run'  // 只验证基准 SQL 可解析；真实漂移需数据库
             sh 'node scripts/check-code-quality.mjs'   // 报告项，不阻断
             sh 'node scripts/check-compliance.mjs --out ../../docs/等保证据包.md'  // 自查项，不阻断
+            sh 'node scripts/check-level3.mjs'  // 等保三级专项闭环核验，阻断（manual 项不阻断）
+            sh 'node scripts/check-new-modules.mjs'  // 第二批 16 项功能接线核验，阻断
+            sh 'node scripts/check-password-policy.mjs'  // 密码生命周期闭环，阻断
+            sh 'node scripts/check-security-hardening.mjs'  // 代码层安全加固，阻断
+            sh 'node scripts/check-capability-usage.mjs'  // 能力接线分析，阻断
             sh 'node scripts/generate-openapi.mjs --check'
           }
         }

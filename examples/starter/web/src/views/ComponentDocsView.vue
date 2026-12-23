@@ -78,5 +78,5 @@ onMounted(() => { if (tab.value === 'components') load(); });
 .cd-body { margin-top: 16px; }
 .cd-card { background: #fff; border-radius: 12px; padding: 16px 20px; box-shadow: 0 1px 4px rgba(16,42,82,.07); }
 .cd-lead { font-size: 13px; color: #5a6a85; margin: 0 0 14px; }
-.cd-card code { background: #eef3ff; color: #667eea; padding: 1px 5px; border-radius: 3px; }
+.cd-card code { background: #eef3ff; color: #185fa5; padding: 1px 5px; border-radius: 3px; }
 </style>

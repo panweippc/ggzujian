@@ -113,7 +113,7 @@ function renderCharts() {
       tooltip: { trigger: 'item', formatter: '{b}: {c} GB' },
       series: [{ type: 'pie', radius: ['45%', '70%'], label: { formatter: '{b}\n{d}%' },
         data: [{ value: +used.toFixed(2), name: '已用' }, { value: +(total - used).toFixed(2), name: '空闲' }],
-        color: ['#667eea', '#eef1f9'] }]
+        color: ['#185fa5', '#eef1f9'] }]
     }, true);
   }
   if (diskChart.value) {
@@ -123,7 +123,7 @@ function renderCharts() {
       tooltip: { trigger: 'axis' },
       xAxis: { type: 'category', data: disks.map((x: any) => x.caption) },
       yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
-      series: [{ type: 'bar', data: disks.map((x: any) => x.usagePercent), itemStyle: { color: '#764ba2', borderRadius: [5, 5, 0, 0] }, barWidth: '40%' }]
+      series: [{ type: 'bar', data: disks.map((x: any) => x.usagePercent), itemStyle: { color: '#144c86', borderRadius: [5, 5, 0, 0] }, barWidth: '40%' }]
     }, true);
   }
 }
@@ -138,7 +138,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); window.removeEventListener(
 .mv-body { padding: 20px 24px; flex: 1; }
 .stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
 .stat-card { display: flex; align-items: center; gap: 14px; background: var(--card-bg); border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-.sc-ico { width: 46px; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: rgba(102,126,234,.1); }
+.sc-ico { width: 46px; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: rgba(24, 95, 165,.1); }
 .sc-label { font-size: 12px; color: var(--text-secondary); }
 .sc-value { font-size: 26px; font-weight: 700; color: var(--text-color); margin-top: 4px; }
 .sc-value small { font-size: 14px; color: var(--text-secondary); }

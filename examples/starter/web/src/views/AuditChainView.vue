@@ -337,7 +337,7 @@ onMounted(() => { loadChain(); loadStats(); });
 .ac-alert { margin-top: 14px; }
 .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .pagination-bar { display: flex; justify-content: flex-end; margin-top: 12px; }
-.tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--primary-color); margin: 10px 0; }
+.tip-bar { background: rgba(24, 95, 165,.06); border: 1px solid rgba(24, 95, 165,.2); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: var(--primary-color); margin: 10px 0; }
 .archive-form { margin-top: 10px; }
 .retention-bar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; background: var(--hover-bg); border-radius: 8px; padding: 10px 14px; font-size: 12px; }
 .retention-item { display: flex; align-items: center; gap: 6px; }

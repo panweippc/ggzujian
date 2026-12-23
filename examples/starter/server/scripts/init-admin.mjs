@@ -14,6 +14,7 @@
  */
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import { validatePassword } from '@panweippc/auth-kit';
 
 const argv = process.argv.slice(2);
 const arg = (name, def = '') => {
@@ -31,8 +32,9 @@ if (!PASSWORD) {
   console.error('[失败] 未提供密码。请设置 ADMIN_INIT_PASSWORD 环境变量或用 --password 传入。');
   process.exit(1);
 }
-if (PASSWORD.length < 8) {
-  console.error('[失败] 密码长度不足 8 位，请使用强密码。');
+const pwdErr = validatePassword(PASSWORD, USERNAME);
+if (pwdErr) {
+  console.error(`[失败] ${pwdErr}（复杂度规则与系统登录策略一致）`);
   process.exit(1);
 }
 if (!/^[A-Za-z0-9_-]{1,64}$/.test(USERNAME)) {
@@ -65,6 +67,8 @@ async function main() {
   const { prepareDatabase } = await import('../services/db-compat-check.js');
   const { createDataSource } = await import('../services/datasource.js');
   const { dataSource, driver } = await prepareDatabase(createDataSource);
+  const { ensurePasswordPolicySchema } = await import('../services/password-policy.js');
+  await ensurePasswordPolicySchema(dataSource.raw || dataSource, console);
 
   try {
     const [rows] = await dataSource.execute('SELECT id, role FROM users WHERE username = ?', [USERNAME]);
@@ -78,16 +82,19 @@ async function main() {
 
     if (exists) {
       await dataSource.execute(
-        'UPDATE users SET password = ?, role = ?, token_version = token_version + 1 WHERE username = ?',
+        'UPDATE users SET password = ?, role = ?, must_change_password = 1, password_changed_at = NOW(), token_version = token_version + 1 WHERE username = ?',
         [hash, ROLE, USERNAME]
       );
-      console.log(`✓ 已强制重置用户 ${USERNAME} 的密码，role=${ROLE}，旧 token 已失效。`);
+      await dataSource.execute(
+        'INSERT INTO password_history (username, password_hash) VALUES (?, ?)', [USERNAME, hash]
+      ).catch(() => {});
+      console.log(`✓ 已强制重置用户 ${USERNAME} 的密码，role=${ROLE}，旧 token 已失效，首次登录须改密。`);
     } else {
       await dataSource.execute(
-        'INSERT INTO users (username, password, role, token_version) VALUES (?, ?, ?, 0)',
+        'INSERT INTO users (username, password, role, token_version, must_change_password) VALUES (?, ?, ?, 0, 1)',
         [USERNAME, hash, ROLE]
       );
-      console.log(`✓ 已创建管理员 ${USERNAME}，role=${ROLE}。`);
+      console.log(`✓ 已创建管理员 ${USERNAME}，role=${ROLE}，首次登录须改密。`);
     }
     console.log(`  驱动=${driver}；请妥善保存密码，勿提交 .env。`);
   } finally {

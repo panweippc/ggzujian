@@ -13,6 +13,8 @@ import path from 'path';
 import { getOperator } from '@panweippc/auth-kit';
 import { writeAudit } from '../middleware/audit.js';
 import { createCache, createEventBus, createLLM, createTracer, createFeatureFlags } from '../services/platform.js';
+import { listCapabilities, setCapability, capabilityUsage } from '../services/capability-registry.js';
+import { adminOnly } from '../middleware/role.js';
 
 const router = express.Router();
 const poolOf = (req) => req.app.locals.pool;
@@ -78,6 +80,30 @@ router.get('/resilience/cache/:key', (req, res) => {
 router.get('/feature-flags', async (req, res) => {
   try { ok(res, await createFeatureFlags(poolOf(req)).all()); }
   catch { ok(res, []); }
+});
+
+/* ============ 能力注册表：可选启停 + 使用看板 ============ */
+// 全量能力 + 开关状态（core 恒开）；侧栏与设置抽屉据此渲染
+router.get('/capabilities', async (req, res) => {
+  try { ok(res, await listCapabilities(poolOf(req))); }
+  catch (e) { err(res, 500, `能力列表读取失败：${e.message}`); }
+});
+// 运行时使用量（网关滚动窗口）+ 开关状态
+router.get('/capabilities/usage', async (req, res) => {
+  try { ok(res, await capabilityUsage(poolOf(req))); }
+  catch (e) { err(res, 500, `能力使用量读取失败：${e.message}`); }
+});
+// 管理员切换能力开关（core 能力后端拒绝关闭）
+router.post('/capabilities/:id/toggle', adminOnly, async (req, res) => {
+  const { enabled } = req.body || {};
+  if (typeof enabled !== 'boolean') return err(res, 400, 'enabled 必须为布尔值');
+  const result = await setCapability(poolOf(req), req.params.id, enabled);
+  if (!result.ok) return err(res, result.status || 400, result.message);
+  await writeAudit(poolOf(req), req, {
+    action: enabled ? 'enable_capability' : 'disable_capability', module: 'capability',
+    targetName: req.params.id, detail: `能力开关 ${req.params.id} => ${enabled}`,
+  }).catch(() => {});
+  ok(res, result);
 });
 
 /* ==================== 2. 可观测：结构化日志 / trace / 采样 ==================== */

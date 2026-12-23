@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="低代码搭建" />
+
     <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px" title="低代码页面搭建：左侧配置字段，右侧实时预览；保存后写入 form_schemas，可被工作流复用" />
     <el-row :gutter="16">
       <el-col :span="10">
@@ -54,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { ref, reactive, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { platformApi } from '../services/api';

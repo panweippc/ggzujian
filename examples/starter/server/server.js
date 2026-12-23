@@ -32,6 +32,7 @@ import screenRouter from './routes/screen.js';
 import { createScreenPushScheduler } from './services/screen-push.js';
 import excelRouter from './routes/excel.js';
 import dataExportRouter from './routes/data-export.js';
+import { createModulesRouter } from './routes/modules-data.js';
 import signatureRouter from './routes/signature.js';
 import { createSecurityCheckRouter } from './routes/security-check.js';
 import { createSseRouter } from './routes/sse.js';
@@ -51,6 +52,11 @@ import { createTokenRefreshService } from './services/token-refresh.js';
 import {
   registerSession, createSessionGuard, kickSession, clearUserSessions, purgeStaleSessions
 } from './services/session-registry.js';
+import {
+  ensurePasswordPolicySchema, getPasswordStatus, createPasswordPolicyGuard, markPasswordChangeRequired
+} from './services/password-policy.js';
+// 等保三级：IP 维度自动阻断（防同 IP 跨账号喷洒，与账号锁定互补）
+import { createIntrusionGuard } from './services/intrusion-guard.js';
 // 新增能力（快照/根因/归档/配置回滚/异步导出/方言）
 import createCapabilitiesRouter from './routes/capabilities.js';
 import { createAuditSnapshotService } from './services/audit-snapshot.js';
@@ -84,6 +90,8 @@ log.info('[boot] logger 已接管 console，日志目录轮转已启动');
 const { dataSource, driver: resolvedDriver } = await prepareDatabase(createDataSource);
 const pool = dataSource.raw;
 console.log(`[datasource] driver=${resolvedDriver}${dataSource.__placeholder ? ' (预留适配器，尚未接入真实驱动)' : ''}`);
+// 密码生命周期策略：幂等补列/建历史表（老库升级免手工迁移）
+await ensurePasswordPolicySchema(pool, console);
 
 // ① JWT
 const { signToken, verifyToken, secret: jwtSecret } = createSecurity({
@@ -186,7 +194,16 @@ exportQueue.startWorker(5000);
 exportQueue.cleanupExpired();
 // ⭐ 统一网关（底座第3部分）：CORS → TraceID → 限流 → 计时 → 审计上下文 → body 解析
 // 暴露 X-Request-Id 给前端，便于全链路检索
-app.use(cors({ exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-API-Version'] }));
+// CORS：Bearer token 认证不依赖 Cookie，CSRF 不适用；但仍收敛 origin，避免任意站点读取响应。
+// 配置 CORS_ORIGINS（逗号分隔）启用白名单；未配置时开发保持 *，生产启动告警。
+const CORS_ORIGINS = String(process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+if (!CORS_ORIGINS.length && process.env.NODE_ENV === 'production') {
+  console.warn('[security] 生产环境未配置 CORS_ORIGINS，当前为 *（Bearer 认证不受 CSRF 影响，但建议收敛来源）');
+}
+app.use(cors({
+  origin: CORS_ORIGINS.length ? (o, cb) => cb(null, CORS_ORIGINS.includes(o) ? o : false) : '*',
+  exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-API-Version'],
+}));
 // 安全响应头（helmet）：默认 CSP 会阻止前端内联脚本/样式，本项目由前端自行管控，故关闭 CSP；
 // 其余 X-Content-Type-Options / X-Frame-Options / HSTS / Referrer-Policy 等按默认启用。
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -223,7 +240,16 @@ app.get('/api/captcha', (req, res) => {
   res.json({ success: true, data: { token, svg } });
 });
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok', db: 'up' }));
+// 存活/健康探针：真实探测 DB，不再硬编码 ok（底座不能给二次开发者假健康信号）
+app.get('/api/health', async (req, res) => {
+  let db = 'down';
+  try { await pool.query('SELECT 1'); db = 'up'; } catch { /* 探测失败保持 down */ }
+  res.status(db === 'up' ? 200 : 503).json({
+    status: db === 'up' ? 'ok' : 'degraded', db,
+    uptime: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // 就绪探针：检查 DB 与关键配置，异常返回 503（供 K8s readiness / 发布灰度使用）
 const readiness = createReadinessService({ pool, logger: log });
@@ -255,8 +281,25 @@ const failKey = (u, ip) => `${u}|${ip}`;
 const cleanFails = () => { const now = Date.now(); for (const [k, v] of loginFails) if (v.lockedUntil && v.lockedUntil < now && now - v.firstAt > LOGIN_LOCK_MS * 2) loginFails.delete(k); };
 setInterval(cleanFails, 60_000).unref?.();
 
+// 等保三级：IP 维度自动阻断——同 IP 跨账号喷洒时账号锁定统计不到，需独立按 IP 累计并自动封锁
+const intrusionGuard = createIntrusionGuard({
+  onBlock(ip, info) {
+    alert.writeSecurityAlert({
+      level: 'HIGH', type: 'ip_auto_blocked', ip,
+      detail: `${info.reason}；自动阻断至 ${new Date(info.until).toISOString()}`,
+    });
+  },
+});
+setInterval(() => intrusionGuard.sweep(), 60_000).unref?.();
+app.locals.intrusionGuard = intrusionGuard; // 供监控/自检读取 stats（不含 IP 明细）
+
 app.post('/api/login', createLoginLimiter(), async (req, res) => {
   const { username, password, captcha: code, captchaToken } = req.body;
+  // 等保三级：处于自动阻断期的 IP 直接拒绝，连验证码都不校验（快速失败）
+  if (intrusionGuard.isBlocked(req.ip)) {
+    alert.writeSecurityAlert({ level: 'HIGH', type: 'ip_blocked_attempt', ip: req.ip });
+    return res.status(423).json({ success: false, blocked: true, message: '来源地址存在异常认证行为，已被临时阻断，请稍后重试' });
+  }
   const c = captcha.verify(captchaToken, code);
   if (c === 'expired') return res.status(401).json({ success: false, message: '验证码已过期' });
   if (c === 'wrong') return res.status(401).json({ success: false, message: '验证码错误' });
@@ -282,10 +325,13 @@ app.post('/api/login', createLoginLimiter(), async (req, res) => {
       alert.writeSecurityAlert({ level: 'WARN', type: 'login_fail', username, ip: req.ip });
     }
     loginFails.set(key, rec);
+    // 等保三级：同 IP 跨账号喷洒检测（账号锁定只统计同一 username|ip，轮换账号时漏检）
+    const ipVerdict = intrusionGuard.recordFailure(req.ip, `username=${username}`);
     const left = Math.max(0, LOGIN_MAX_FAILS - rec.count);
-    return res.status(401).json({ success: false, message: '账号或密码错误', remaining: left, locked: left === 0 });
+    return res.status(401).json({ success: false, message: '账号或密码错误', remaining: left, locked: left === 0, ipBlocked: !!ipVerdict.blocked });
   }
-  loginFails.delete(key); // 登录成功清除失败记录
+  loginFails.delete(key); // 登录成功清除账号失败记录
+  intrusionGuard.recordSuccess(req.ip); // 等保三级：认证成功清除该 IP 累计，避免正常用户误封
   // 登记在线会话，sid 写进 token：支持单个会话精确踢下线（不影响同账号其它设备）
   const sid = await registerSession(pool, {
     username: user.username,
@@ -305,7 +351,17 @@ app.post('/api/login', createLoginLimiter(), async (req, res) => {
   await writeAudit(pool, req, {
     userId: user.id, username: user.username, action: 'login', module: 'auth', ipAddress: req.ip,
   }).catch(() => {});
-  res.json({ success: true, data: { token, refreshToken, username: user.username, role: user.role } });
+  // 密码策略状态：首次改密 / 过期时前端跳强制改密页，服务端网关同步拦截（见 createPasswordPolicyGuard）
+  const pwdStatus = await getPasswordStatus(pool, user.username).catch(() => null);
+  res.json({
+    success: true,
+    data: {
+      token, refreshToken, username: user.username, role: user.role,
+      mustChangePassword: !!(pwdStatus?.mustChange || pwdStatus?.expired),
+      passwordExpired: !!pwdStatus?.expired,
+      passwordDaysLeft: pwdStatus?.daysLeft ?? null,
+    },
+  });
 });
 
 // 公开接口：刷新 access token（前端 admin-ui 401 拦截器调用；必须在全局 requireAuth 之前）
@@ -317,9 +373,10 @@ app.post('/api/users', requireAuth, async (req, res) => {
   const err = validatePassword(password, username);
   if (err) return res.status(400).json({ success: false, message: err });
   await pool.execute(
-    'INSERT INTO users(username, password, role, token_version) VALUES(?,?,?,0)',
+    'INSERT INTO users(username, password, role, token_version, must_change_password) VALUES(?,?,?,0,1)',
     [username, hashPassword(password), role || 'user']
   );
+  await markPasswordChangeRequired(pool, username);
   await writeAudit(pool, req, { action: 'create_user', module: 'user', targetName: username });
   res.json({ success: true, message: '创建成功' });
 });
@@ -361,6 +418,8 @@ app.use(createOpenRouter({ pool, logger: log, webhookRouter: webhookInbound }));
 
 // —— 挂载鉴权：之后的接口都需要 token ——
 app.use('/api', requireAuth);
+// 密码策略网关：首次改密/密码过期账号只允许改密与登出，防止绕过前端跳转换页面
+app.use('/api', createPasswordPolicyGuard(pool));
 // 在线会话校验：sid 被踢后旧 token 立即 401；节流刷新 lastActiveAt（旧 token 无 sid 时放行）
 app.use('/api', createSessionGuard(pool));
 // 组织作用域注入：给后续所有鉴权路由挂 req.orgScope（查询层自动过滤在第二批接入）
@@ -436,6 +495,8 @@ app.use('/api/screens', screenRouter);
 app.use('/api', excelRouter);
 // 数据安全 C2：查询出口分级管控（导出申请/审批/水印审计）
 app.use('/api', dataExportRouter);
+// 通用模块数据基座（公告/日程/报表/连接/密钥/权限申请/首页编排，落 app_configs）
+app.use('/api', createModulesRouter());
 
 // 电子签章（SHA-256 摘要 + HMAC 签名 + 验签 + 撤销）
 app.use('/api', signatureRouter);
@@ -497,11 +558,40 @@ function clearRuntimePort() {
   } catch { /* 文件不存在或已损坏，忽略 */ }
 }
 process.on('exit', () => { clearRuntimePort(); logRotation.stop(); });
-process.on('SIGINT', () => { clearRuntimePort(); logRotation.stop(); process.exit(0); });
-process.on('SIGTERM', () => { clearRuntimePort(); logRotation.stop(); process.exit(0); });
+
+/**
+ * 优雅关闭（部署/滚动更新）：先停止接收新连接 → 排空在途请求 → 关闭数据库连接池 → 退出。
+ * 超时兜底避免 SSE 长连接或卡死请求导致进程永远退不出（K8s/Pm2 会强杀）。
+ */
+let httpServer = null;
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[shutdown] 收到 ${signal}，开始优雅关闭`);
+  const forceExit = setTimeout(() => {
+    console.warn('[shutdown] 排空超时，强制退出');
+    process.exit(0);
+  }, Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000);
+  forceExit.unref?.();
+  const finish = () => {
+    try { pool?.end?.(); } catch { /* 连接已关闭 */ }
+    clearTimeout(forceExit);
+    clearRuntimePort();
+    logRotation.stop();
+    console.log('[shutdown] 已安全退出');
+    process.exit(0);
+  };
+  if (!httpServer) return finish();
+  httpServer.close(finish); // 停止 accept 新连接，等在途请求结束
+  httpServer.closeIdleConnections?.(); // Node 18.2+：主动断开空闲 keep-alive
+}
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 function listenWithFallback(port, triesLeft) {
   const server = app.listen(port, () => {
+    httpServer = server;
     console.log(`starter server listening on http://localhost:${port}`);
     if (port !== START_PORT) console.warn(`[port] ${START_PORT} 被占用，已自动顺延到 ${port}`);
     writeRuntimePort(port);

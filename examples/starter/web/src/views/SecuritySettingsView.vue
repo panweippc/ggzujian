@@ -95,7 +95,7 @@ const isAdmin = computed(() => userStore.isAdmin);
 .sec-settings { padding: 20px 22px; }
 .page-header { margin-bottom: 18px; }
 .section-title { font-size: 22px; font-weight: 700; color: #1f2d3d; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
-.title-icon { color: #667eea; }
+.title-icon { color: #185fa5; }
 .page-subtitle { font-size: 13px; color: #909399; margin: 0; }
 .sec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sec-card { background: #fff; border-radius: 12px; padding: 20px 22px; box-shadow: 0 1px 4px rgba(16,42,82,.07); }
@@ -110,7 +110,7 @@ const isAdmin = computed(() => userStore.isAdmin);
 .st-desc { font-size: 12px; color: #909399; margin-top: 2px; }
 .action-list { display: flex; flex-direction: column; gap: 10px; }
 .sec-action { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; background: #f7f8fc; border: 1px solid #eef0f7; border-radius: 10px; cursor: pointer; text-align: left; font-family: inherit; transition: all .2s; }
-.sec-action:hover { border-color: rgba(102,126,234,.4); background: rgba(102,126,234,.05); }
+.sec-action:hover { border-color: rgba(24, 95, 165,.4); background: rgba(24, 95, 165,.05); }
 .sa-ico { font-size: 20px; }
 .sa-title { font-size: 13px; font-weight: 600; color: #2c3542; }
 .sa-desc { font-size: 11px; color: #909399; margin-top: 2px; }

@@ -8,7 +8,7 @@
           <el-option label="prod 生产" value="prod" />
         </el-select>
         <el-button size="small" @click="load">刷新</el-button>
-        <el-button type="primary" size="small" @click="openCreate">新增配置</el-button>
+        <el-button v-if="isAdmin" type="primary" size="small" @click="openCreate">新增配置</el-button>
       </template>
     </PageHeaderBar>
 
@@ -29,9 +29,12 @@
             <el-table-column prop="updatedBy" label="修改人" width="100" />
             <el-table-column label="操作" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
-                <el-button link type="primary" size="small" @click="showHistory(row)">历史/回滚</el-button>
-                <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+                <template v-if="isAdmin">
+                  <el-button link type="primary" size="small" @click="edit(row)">编辑</el-button>
+                  <el-button link type="primary" size="small" @click="showHistory(row)">历史/回滚</el-button>
+                  <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
+                </template>
+                <span v-else class="muted">只读</span>
               </template>
             </el-table-column>
           </el-table>
@@ -107,11 +110,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { confirmAction, confirmDelete } from '../composables/useConfirm';
 import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { getConfigs, saveConfig, createConfig, deleteConfig, getConfigHistory, rollbackConfig, capabilitiesApi } from '../services/api';
+import { useUserStore } from '../stores/user';
+
+// 后端 configs 全套为 adminOnly；非管理员只读，隐藏写按钮避免 403
+const isAdmin = computed(() => useUserStore().isAdmin);
 
 const loading = ref(false);
 const configs = ref<any[]>([]);
@@ -200,7 +207,7 @@ onMounted(load);
 <style scoped>
 .config-view { min-height: 100%; display: flex; flex-direction: column; }
 .cv-body { padding: 20px 24px; flex: 1; }
-.tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 16px; }
+.tip-bar { background: rgba(24, 95, 165,.06); border: 1px solid rgba(24, 95, 165,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 16px; }
 .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .muted { font-size: 12px; color: #909399; }
 </style>

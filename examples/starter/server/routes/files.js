@@ -16,7 +16,7 @@ import { getOperator } from '@panweippc/auth-kit';
 import { writeAudit } from '../middleware/audit.js';
 import { storageDriver, setRuntimeConfig, refreshRuntimeConfig } from '../services/runtime-config.js';
 import { addRecycleItem } from './recycle.js';
-import { previewPolicy, buildConvertUrl } from '../services/file-preview.js';
+import { previewPolicy, buildConvertUrl, sanitizeSvg, svgPreviewHeaders } from '../services/file-preview.js';
 import { adminOnly } from '../middleware/role.js';
 import { parsePagination } from '../services/query.js';
 
@@ -109,6 +109,13 @@ router.put('/files/driver', adminOnly, async (req, res) => {
 router.post('/files/upload', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: '未收到文件' });
   const { originalname, filename, size, mimetype } = req.file;
+  // 安全：SVG 是唯一可内联执行脚本的上传类型，落盘前剥离 script/on*/外链
+  if (path.extname(originalname).toLowerCase() === '.svg') {
+    try {
+      const full = path.join(UPLOAD_ROOT, filename);
+      fs.writeFileSync(full, sanitizeSvg(fs.readFileSync(full, 'utf8')), 'utf8');
+    } catch { /* 清洗失败不阻断上传，预览层仍有 CSP sandbox 兜底 */ }
+  }
   const driver = await currentDriver(req);
   const url = publicUrl(filename, driver);
   try {
@@ -184,8 +191,13 @@ router.get('/files/:key/preview', async (req, res) => {
   if (policy.mode === 'unsupported') {
     return res.status(415).json({ success: false, message: '该文件类型不支持在线预览，请下载后查看' });
   }
-  res.setHeader('Content-Type', policy.mime);
-  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // 安全：SVG 预览套 CSP sandbox，阻断内联脚本与外链（纵深防御，配合上传清洗）
+  if (policy.ext === '.svg') {
+    for (const [k, v] of Object.entries(svgPreviewHeaders())) res.setHeader(k, v);
+  } else {
+    res.setHeader('Content-Type', policy.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
   fs.createReadStream(file).pipe(res);
 });
 

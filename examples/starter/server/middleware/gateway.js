@@ -233,3 +233,33 @@ export function getGatewayStats() {
     sampledAt: new Date(now).toISOString(),
   };
 }
+
+/**
+ * 按能力 apiPrefixes 聚合运行时命中量（供能力使用看板）。
+ * 一个请求可能命中多个能力前缀，各自计数；无前缀能力返回 0。
+ */
+export function getCapabilityHits(capabilities = []) {
+  const out = {};
+  for (const c of capabilities) out[c.id] = { count: 0, errors: 0, totalMs: 0, endpoints: new Set() };
+  for (const r of recentRequests) {
+    for (const c of capabilities) {
+      const prefixes = Array.isArray(c.apiPrefixes) ? c.apiPrefixes : [];
+      if (!prefixes.some((p) => p && r.path && r.path.startsWith(p))) continue;
+      const hit = out[c.id];
+      hit.count += 1;
+      hit.totalMs += r.ms;
+      if (r.status >= 400) hit.errors += 1;
+      if (hit.endpoints.size < 10) hit.endpoints.add(r.path);
+    }
+  }
+  const result = {};
+  for (const [id, hit] of Object.entries(out)) {
+    result[id] = {
+      count: hit.count,
+      errors: hit.errors,
+      avgMs: hit.count ? Math.round(hit.totalMs / hit.count) : 0,
+      endpoints: [...hit.endpoints],
+    };
+  }
+  return result;
+}

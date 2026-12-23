@@ -29,7 +29,7 @@ onUnmounted(() => { (target.value || window).removeEventListener('scroll', onScr
   position: fixed; right: 28px; bottom: 32px; z-index: 1000;
   width: 42px; height: 42px; border-radius: 50%; border: none;
   background: linear-gradient(135deg, var(--primary-gradient-start), var(--primary-gradient-end));
-  color: #fff; font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(102,126,234,.4);
+  color: #fff; font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(24, 95, 165,.4);
   transition: transform .2s;
 }
 .backtop:hover { transform: translateY(-3px); }

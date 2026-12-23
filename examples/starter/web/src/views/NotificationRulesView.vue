@@ -165,6 +165,6 @@ onMounted(load);
 .rules-body { padding: 20px 24px; }
 .rules-tip { font-size: 13px; color: #606266; background: #f4f4f5; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; line-height: 1.7; }
 .rules-tip code { background: #e6e6e6; padding: 1px 5px; border-radius: 3px; font-family: monospace; }
-.code-tag { font-family: monospace; color: #667eea; background: #f0f4ff; padding: 1px 5px; border-radius: 3px; }
+.code-tag { font-family: monospace; color: #185fa5; background: #f0f4ff; padding: 1px 5px; border-radius: 3px; }
 .header-actions { display: flex; gap: 8px; }
 </style>

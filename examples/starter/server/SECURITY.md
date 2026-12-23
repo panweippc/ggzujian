@@ -9,6 +9,15 @@
 | 安全响应头 | 无 helmet → `server.js` 接入 `helmet({ contentSecurityPolicy: false })` | 启用 X-Content-Type-Options / X-Frame-Options / HSTS / Referrer-Policy；CSP 由前端/反代层管控 |
 | 镜像安全 | 单阶段 root 运行 → 非 root 用户 + 运行时目录授权 | 需确保挂载卷对 appuser 可写 |
 
+## 一·五、CSRF 与 XSS 策略（代码层加固）
+
+| 项 | 口径 | 代码证据 |
+|---|---|---|
+| CSRF | **不适用**：本系统认证 token 存 localStorage，通过 `Authorization: Bearer` 请求头传递，不使用 Cookie 承载认证态，浏览器不会自动附带凭证，经典 CSRF 无立足点。若未来改用 Cookie 认证，必须同步启用 SameSite=Strict + CSRF token，并收紧 CORS origin | `web/src/services/api.ts` 的 `createTokenStore` + `packages/admin-ui/src/utils/auth-request.ts` 注入 Bearer 头；服务端源码无 `res.cookie`/`cookie-parser`/`express-session` |
+| CORS | 通过 `CORS_ORIGINS` 配置白名单（逗号分隔）；未配置时开发态保持 `*` 但生产环境（`NODE_ENV=production`）启动即告警，避免误把 `*` 带上生产 | `server.js` 的 `cors({ origin })` |
+| CSP | Helmet 的 CSP 默认关闭（前端有内联脚本/样式）；SVG 上传走内容清洗、预览走 `Content-Security-Policy: sandbox` 精准隔离，不用全站 CSP 影响功能 | `services/file-preview.js` 的 `sanitizeSvg`/`svgPreviewHeaders` |
+| XSS | 全局搜索高亮的 `v-html` 输入来自后端数据（含用户可控日志详情），高亮函数先做 HTML 实体转义再只插入受控的 `<mark>` 标签 | `web/src/components/GlobalSearchModal.vue` 的 `escapeHtml`/`highlight` |
+
 ## 二、npm audit 漏洞处置
 
 > 说明：`npm audit` 在 2026-11-26 的基线为 **7 个漏洞**（3 moderate / 2 high / 2 critical）；本轮安装 `pg` 驱动后重新解析依赖树，实测为 **6 个**（1 moderate / 5 high），vitest 链上的 critical RCE 已消除。此前口述的"6 个"以本节实测为准。

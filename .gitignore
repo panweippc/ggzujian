@@ -9,3 +9,7 @@ dist/
 examples/starter/server/uploads/
 # 运行期端口登记文件（前后端自动协商端口用）
 examples/starter/server/.runtime-port.json
+# 运行期合规自检缓存与 vite 临时配置
+examples/starter/server/.compliance-check.json
+examples/starter/web/vite.config.ts.timestamp-*.mjs
+examples/starter/web/dist-verify*/

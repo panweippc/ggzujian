@@ -87,10 +87,10 @@ onMounted(load);
 .sec-alert { padding: 20px 22px; }
 .page-header { margin-bottom: 18px; }
 .section-title { font-size: 22px; font-weight: 700; color: #1f2d3d; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
-.title-icon { color: #667eea; }
+.title-icon { color: #185fa5; }
 .page-subtitle { font-size: 13px; color: #909399; margin: 0; }
 .stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
-.stat-card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 4px rgba(16,42,82,.07); border-left: 3px solid #667eea; }
+.stat-card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 4px rgba(16,42,82,.07); border-left: 3px solid #185fa5; }
 .stat-card.high { border-left-color: #f56c6c; }
 .stat-card.brute_force { border-left-color: #e6a23c; }
 .stat-num { font-size: 26px; font-weight: 700; color: #1f2d3d; }

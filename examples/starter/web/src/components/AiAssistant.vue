@@ -12,7 +12,10 @@
         </div>
         <div class="ai-messages" ref="msgBox">
           <div v-for="(m, i) in messages" :key="i" class="ai-msg" :class="m.role">
-            <div class="msg-bubble">{{ m.content }}</div>
+            <div class="msg-bubble">
+              {{ m.content }}
+              <span v-if="m.demo" class="demo-tag">演示回答</span>
+            </div>
           </div>
           <div v-if="thinking" class="ai-msg assistant"><div class="msg-bubble typing">思考中<span>···</span></div></div>
         </div>
@@ -33,12 +36,13 @@
 
 <script setup lang="ts">
 import { ref, nextTick } from 'vue';
+import { opsApi } from '../services/api';
 
 /**
- * AI 助手悬浮球（骨架演示版，零后端依赖）。
- * 默认用本地规则回复；真实项目把 askAI() 换成后端 /api/ai/chat 即可。
+ * AI 助手悬浮球：优先走后端 /api/ai/chat（真实模型或后端 demo 适配器），
+ * 仅在后端不可用时回落到本地规则兜底，保证助手永远可用且提示来源。
  */
-interface Msg { role: 'user' | 'assistant'; content: string }
+interface Msg { role: 'user' | 'assistant'; content: string; demo?: boolean }
 const open = ref(false);
 const input = ref('');
 const thinking = ref(false);
@@ -58,20 +62,34 @@ async function send(preset?: string) {
   thinking.value = true;
   scrollBottom();
   const answer = await askAI(text);
-  setTimeout(() => {
-    messages.value.push({ role: 'assistant', content: answer });
-    thinking.value = false;
-    scrollBottom();
-  }, 400);
+  messages.value.push(answer);
+  thinking.value = false;
+  scrollBottom();
 }
 
-// 骨架演示：本地规则回复。真实项目替换为 fetch('/api/ai/chat', ...) 即可。
-async function askAI(q: string): Promise<string> {
+// 优先走后端 /api/ai/chat；后端不可用（网络/未启动）时回落到本地规则兜底。
+// 返回体带 demo 标记：后端 demo 适配器或本地兜底都会显式标注，不欺骗用户。
+async function askAI(q: string): Promise<Msg> {
+  const history = messages.value
+    .filter((m) => m.role !== 'assistant' || !m.demo)
+    .slice(-10)
+    .map((m) => ({ role: m.role, content: m.content }));
+  try {
+    const r: any = await opsApi.chat([...history, { role: 'user', content: q }]);
+    const data = r?.data || r || {};
+    const content = String(data.content || '').trim();
+    if (content) return { role: 'assistant', content, demo: data.kind === 'demo' };
+  } catch { /* 后端不可用 → 本地兜底 */ }
+  return { role: 'assistant', content: localReply(q), demo: true };
+}
+
+// 本地兜底规则（仅后端不可用时启用）
+function localReply(q: string): string {
   if (/组件|功能/.test(q)) return '骨架自带：消息中心、全局搜索、回收站、数据字典、富文本、图片裁剪、Excel 导入导出、主题切换、多标签页、系统监控等，可在「公共组件」菜单查看。';
-  if (/主题|颜色|暗/.test(q)) return '点击右上角 🎨 按钮，在「布局与主题设置」抽屉里切换亮色/暗色/紫蓝主题，设置会自动保存。';
+  if (/主题|颜色|暗/.test(q)) return '点击左侧菜单栏底部 ⚙️ 设置，在「布局与主题设置」抽屉里切换科技蓝/简约亮色/石墨深色主题，设置会自动保存。';
   if (/菜单|新增|扩展/.test(q)) return '编辑 src/config.ts 的 SIDE_MENUS 加菜单项，在 router.ts 加对应路由和页面组件即可。所有品牌/菜单配置都在这两个文件。';
-  if (/登录|密码|账号/.test(q)) return '默认账号 admin / Admin@2026pass。修改密码在右上角账号下拉菜单中。';
-  return '这是骨架的演示助手。接入真实 AI：把 src/components/AiAssistant.vue 里的 askAI() 换成调用后端 /api/ai/chat 即可。';
+  if (/登录|密码|账号/.test(q)) return '账号由管理员通过 init-admin.mjs 初始化（无默认口令），首次登录须改密。修改密码在右上角账号下拉菜单中。';
+  return '当前后端 AI 服务不可用，这是本地兜底回答。配置 LLM_API_URL / LLM_API_KEY 后可接入真实大模型。';
 }
 </script>
 
@@ -81,7 +99,7 @@ async function askAI(q: string): Promise<string> {
   width: 54px; height: 54px; border-radius: 50%; border: none; margin-left: auto; display: flex;
   align-items: center; justify-content: center; font-size: 26px; cursor: pointer; color: #fff;
   background: linear-gradient(135deg, var(--primary-gradient-start), var(--primary-gradient-end));
-  box-shadow: 0 6px 20px rgba(102,126,234,.45); transition: transform .2s;
+  box-shadow: 0 6px 20px rgba(24, 95, 165,.45); transition: transform .2s;
 }
 .ai-fab:hover { transform: scale(1.08); }
 .ai-panel {
@@ -100,11 +118,12 @@ async function askAI(q: string): Promise<string> {
 .msg-bubble { max-width: 80%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; background: var(--card-bg); color: var(--text-color); }
 .ai-msg.user .msg-bubble { background: linear-gradient(135deg, var(--primary-gradient-start), var(--primary-gradient-end)); color: #fff; border-bottom-right-radius: 3px; }
 .ai-msg.assistant .msg-bubble { border-bottom-left-radius: 3px; }
+.demo-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 10px; background: rgba(251, 191, 36, .18); color: #b45309; vertical-align: middle; }
 .typing span { animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .3; } }
 .ai-quick { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; }
 .ai-quick button { font-size: 11px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); color: var(--primary-color); cursor: pointer; font-family: inherit; }
-.ai-quick button:hover { background: rgba(102,126,234,.08); }
+.ai-quick button:hover { background: rgba(24, 95, 165,.08); }
 .ai-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border-color); }
 .pop-enter-active, .pop-leave-active { transition: all .25s; transform-origin: bottom right; }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(.9) translateY(10px); }

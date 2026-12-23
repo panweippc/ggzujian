@@ -132,7 +132,7 @@ onMounted(load);
 .type-switch { margin-bottom: 16px; }
 .tip-bar {
   padding: 10px 14px; margin-bottom: 14px; font-size: 13px; color: #606266;
-  background: #f5f7fa; border-left: 3px solid #667eea; border-radius: 4px;
+  background: #f5f7fa; border-left: 3px solid #185fa5; border-radius: 4px;
 }
-code { background: #f0f4ff; color: #667eea; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+code { background: #f0f4ff; color: #185fa5; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 </style>

@@ -1,5 +1,7 @@
 <template>
   <div class="page">
+    <PageHeaderBar title="导出任务中心" />
+
     <div class="section-title">新建导出任务</div>
     <el-form :inline="true" size="small" class="submit-form">
       <el-form-item label="导出类型">
@@ -57,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeaderBar from '../components/PageHeaderBar.vue';
 import { reactive, ref, onMounted, onUnmounted } from 'vue';
 import { ElMessage } from 'element-plus';
 import { capabilitiesApi } from '../services/api';

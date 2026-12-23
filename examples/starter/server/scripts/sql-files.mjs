@@ -14,6 +14,7 @@ export const SQL_FILES = [
   'db-extend-signature.sql',
   'db-extend-data-security.sql',
   'db-extend-capabilities.sql',
+  'db-extend-password-policy.sql',
 ];
 
 export const BUNDLE_FILE = 'db-all.sql';

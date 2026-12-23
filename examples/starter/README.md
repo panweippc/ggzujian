@@ -77,20 +77,20 @@ node scripts/migrate.mjs    # 按依赖顺序迁移全部 5 个 SQL；缺 DB_NAM
 >
 > `db-all.sql` 只是一次性导入入口，**不参与版本化迁移**：`migrate.mjs` 永远读 5 个分文件，不会记录合集的 checksum。
 
-生成管理员密码哈希并插入用户（两种方式都需要）：
+创建管理员（**无默认口令**，密码必须显式提供并通过复杂度校验）：
 
 ```bash
 cd server && npm i
-node -e "import('@panweippc/auth-kit').then(m=>console.log(m.hashPassword('Admin@2026pass')))"
-# 把输出的哈希填入下面的 SQL 并在 MySQL 执行
-# INSERT INTO users(username,password,role) VALUES('admin','<上一步的哈希>','admin');
+ADMIN_INIT_PASSWORD='你的强密码' node scripts/init-admin.mjs
+# 强密码规则：≥10 位 + 大小写字母 + 数字 + 特殊字符 + 不含用户名 + 不在弱口令表
+# 首次登录会强制改密（PASSWORD_FORCE_FIRST_CHANGE=true）
 ```
 
 ### ② 启动后端
 
 ```bash
 cd server && npm i && npm run dev   # 默认监听 3011，被占用会自动顺延到 3012、3013…
-curl http://localhost:3011/api/health   # 应返回 {"status":"ok","db":"up"}
+curl http://localhost:3011/api/health   # 真实探测 DB：正常 {"status":"ok","db":"up",...}；DB 异常返回 503 {"status":"degraded","db":"down"}
 ```
 
 > 后端已把 `dotenv`/`bcryptjs`/`jsonwebtoken` 声明为自己的直接依赖，`cd server && npm i` 一步即可装齐，**不依赖仓库根的 workspaces**。端口从 `.env` 的 `PORT`（默认 3011）起探测，占用则自动 +1（最多 20 个），实际端口写入 `server/.runtime-port.json`，并在控制台打印。
@@ -103,7 +103,7 @@ cd web && npm i && npm run dev   # 默认监听 3008，被占用会自动顺延
 
 > 前端启动时会读取 `server/.runtime-port.json` 拿到后端实际端口；`/api` 代理在**每次请求时动态读取**该文件，所以后端换了端口前端无需重启。两个端口都可分别用 `PORT`（后端）和 `VITE_PORT`（前端）环境变量覆盖。
 
-浏览器打开前端控制台打印的地址（默认 `http://localhost:3008`），用 `admin / Admin@2026pass` 登录。首次登录会进入**新手引导页**（`/onboarding`），看完后进入工作台。全部功能开箱即用：
+浏览器打开前端控制台打印的地址（默认 `http://localhost:3008`），用 `admin /` 上一步设置的密码登录。首次登录会**强制跳转到修改密码页**，改完后进入工作台（新手引导页 `/onboarding` 仍保留）。全部功能开箱即用：
 
 - **核心底座**：登录/验证码/限流/锁定、JWT 鉴权、个人中心、修改密码、退出登录
 - **系统管理**：用户/角色/数据备份（真实后端），菜单/权限（占位）
@@ -124,6 +124,48 @@ cd web && npm i && npm run dev   # 默认监听 3008，被占用会自动顺延
 > 平台化能力**默认全部走本地实现、零外部依赖**：缓存=内存 LRU、事件总线=内存、加密=AES-256-GCM、AI=内置演示、trace=内存环形缓冲。在 `.env` 填 `REDIS_URL`/`MQ_URL`/`KMS_URL`/`LLM_API_URL`/`OTLP_ENDPOINT`/`VECTOR_DB_URL` 后切换到对应真实适配器（适配器骨架在 `server/services/platform.js`，未接入真实驱动时明确提示，不静默降级）。
 >
 > **外部资源配置位已全部预声明**（见 `server/.env.example`），分三类：① 开箱即用（缓存/事件/加密/LLM/trace/文件 local/数据库）；② 有配置位但适配器为占位（`REDIS_URL`/`MQ_URL`/`KMS_URL`/`OTLP_ENDPOINT`/`VECTOR_DB_URL`，填入后会明确提示未接入真实驱动）；③ 仅预留配置位、尚未接入驱动（`ELK_URL`/`KIBANA_URL`/`JAEGER_URL`/`SENTRY_DSN` 与对象存储 `MINIO_*`/`OSS_*`）。第②③类需要对应外部服务与 SDK 适配器才能生效，配置位本身不会静默降级或报错。
+
+### 密码安全策略（已实现）
+
+| 策略 | 默认值 | 配置 / 说明 |
+|---|---|---|
+| 登录失败锁定 | 5 次 / 15 分钟 | `LOGIN_MAX_FAILS` / `LOGIN_LOCK_MS`，内存计数（多实例需接 Redis 共享状态） |
+| IP 限流 | 全局 300/min、写 60/min、登录 10/15min | `RATE_MAX` / `RATE_WINDOW_MS` / `WRITE_RATE_MAX` / `LOGIN_RATE_MAX` |
+| 验证码 | 强制，5 分钟有效 | 一次性消费，登录前校验 |
+| 密码复杂度 | ≥10 位 + 大小写 + 数字 + 特殊字符 | 弱口令表 + 不含用户名；`auth-kit validatePassword` 前后端同规则 |
+| 无默认口令 | 强制 | 管理员只能经 `init-admin.mjs` 显式设置强口令，文档/UI 不含演示口令 |
+| 首次登录强制改密 | 开启 | `PASSWORD_FORCE_FIRST_CHANGE`，新建/重置账号 `must_change_password=1`，服务端网关拦截 |
+| 密码有效期 | 90 天 | `PASSWORD_MAX_AGE_DAYS`，过期后强制改密，`0` 关闭 |
+| 历史密码不可复用 | 最近 5 次 | `PASSWORD_HISTORY_COUNT` + `password_history` 表，`0` 关闭 |
+| 密码哈希 | bcrypt 10 轮 | 改密/重置均使旧 token 失效并清会话；TOTP 端点已具备但登录流程不强制 |
+
+自动化核验：`npm run check:password-policy`（CI 门禁阻断）；`npm run check:compliance` 同步输出密码策略控制点。
+
+### 代码层安全加固
+
+| 项 | 实现 | 证据 |
+|---|---|---|
+| XSS | 全局搜索高亮进 `v-html` 前先 HTML 实体转义，仅插入受控 `<mark>` | `GlobalSearchModal.vue` 的 `escapeHtml` |
+| SVG 预览安全 | SVG 上传时剥离 `script`/`on*`/外链，预览时套 `Content-Security-Policy: sandbox` | `services/file-preview.js` 的 `sanitizeSvg`/`svgPreviewHeaders` |
+| CSRF | Bearer token 认证（localStorage + 请求头），不使用 Cookie，经典 CSRF 不适用；`CORS_ORIGINS` 可收敛来源 | `SECURITY.md` 一·五节 |
+| 优雅关闭 | SIGTERM/SIGINT 停止 accept → 排空在途 → 关连接池，`SHUTDOWN_TIMEOUT_MS` 兜底 | `server.js` 的 `gracefulShutdown` |
+| IDOR 防护 | 异步导出任务按 `requestedBy` 归属隔离，管理员可访问全部 | `routes/capabilities.js` 的 `assertJobOwner` |
+| 熔断/超时 | 出站超时/重试/冷却参数全部走 env 配置，无硬编码 | `.env.example` 的 `EXTERNAL_API_*`/`WEBHOOK_*` |
+
+自动化核验：`npm run check:security-hardening`（29 项静态闭环，CI 门禁阻断；前端「安全自检」面板同步可见）。
+
+### 能力治理（可选启停 + 使用感知）
+
+底座把"有哪些功能、能否关闭、是否被用"做成了一套闭环，解决"AI 开发完一版后不知道底座哪些能力用到了、哪些没用"的问题：
+
+| 能力 | 说明 | 入口 |
+|---|---|---|
+| 能力注册表 | `shared/capabilities.json` 单一数据源，声明每个能力的菜单路径/路由/API 前缀/依赖包/是否可关；新增能力改这里 + 同步 router/config | `shared/capabilities.json` |
+| 可选启停 | 管理员在「设置抽屉 → 能力开关」或「能力使用看板」关闭可选能力，菜单与路由即时隐藏；core 能力不可关；fail-open（接口异常全放行） | `/capability-usage`、`POST /api/capabilities/:id/toggle` |
+| 使用感知（静态） | 扫源码判定每个能力接线完整性与 API/包消费，报告哪些在用、哪些是裁剪候选 | `npm run cap:report` → `docs/能力使用报告.md` |
+| 使用感知（运行时） | 网关按能力 API 前缀聚合命中量（内存滚动窗口，重启清零），落在能力看板 | `/api/capabilities/usage` |
+
+自动化核验：`npm run check:capability-usage`（接线断裂默认告警、strict 阻断，CI 门禁；前端「安全自检」面板同步可见）。feature flag 开关写入 `app_configs` 的 `feature.cap.<id>`，与既有 `createFeatureFlags` 打通。
 
 ### 监控栈（Prometheus + Grafana，可选）
 
@@ -181,6 +223,7 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 | `cd server && node scripts/check-secrets.mjs` | 硬编码密钥/口令/私钥扫描（高危阻断，`--strict` 连可疑项也阻断） |
 | `cd server && node scripts/check-code-quality.mjs` | 冗余代码审查：重复块/超长函数/死导出/TODO/console.log（`--strict` 阻断） |
 | `cd server && node scripts/check-compliance.mjs` | 等保 2.0 三级技术项自查（`--level 二级` 切基线；`--out ../../docs/等保证据包.md` 导出证据包）；**自查非测评** |
+| `cd server && node scripts/check-level3.mjs` | 等保三级**专属**控制点闭环：IP 自动阻断 / 审计防篡改 / 密钥轮换 / 多因素 / 剩余信息保护；制度配合项标 manual |
 | `cd server && npm run check:api-integration` | 出站客户端 / 开放平台 / Webhook 双向接线与配置位核验 |
 | `cd server && npm run check:menu-sync` | 菜单↔导览同步等一致性核验（与 starter 根目录脚本同源） |
 | `cd server && npm run check:all` | 一次跑齐四道阻断门禁 + 全部扩展项（含菜单一致性与接口对接） |
@@ -209,6 +252,13 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - 会话超时：前端 `startIdleDetector` 空闲 30 分钟自动清 token/localStorage 并跳登录，阈值可用 `VITE_SESSION_IDLE_MINUTES` 调整（见 `web/.env.example`）。
 - 审计留存：`AUDIT_RETENTION_DAYS=180` + `audit-retention` 定时归档，先写 gzip + sha256 manifest 再从主表删除；审计链看板可查看策略、手动执行与归档文件。`check-audit-retention.mjs` 自动核验接线，生产实际执行结果仍需真机核验（manual）。
 
+**等保三级专属加固（已落地，详见 `check-level3.mjs`）**
+- 入侵防范：账号失败锁定之外新增 **IP 维度自动阻断**（`services/intrusion-guard.js`）——同 IP 跨账号喷洒达 `INTRUSION_IP_MAX_FAILS`（默认 20）自动封锁 `INTRUSION_IP_BLOCK_MS`（默认 30 分钟），触发安全告警，认证成功清累计避免误封；账号锁定统计不到轮换账号，二者互补。
+- 审计防篡改：`audit-chain.js` SHA256 哈希链 + 串行锁；外部存证/第三方时间戳防内部重算属制度项，显式 manual。
+- 密钥管理：5 类密钥独立配置 + `PREVIOUS` 轮换位 + 生产未独立配 `SIGN_SECRET` 拒绝启动；保管台账属人工材料。
+- 剩余信息保护：登出精确踢会话 + 过期会话清除 + 前端清 token/localStorage。
+- 强制多因素策略、生产 HTTPS、恢复演练：需安全策略/部署/制度配合，显式 manual，不静默通过。
+
 **接口对接预留（双向，默认关闭）**
 
 - 入站：`OPEN_API_ENABLED=true` 后开放 `/api/open/ping`、`/api/open/capabilities`、`/api/open/echo`，API Key + scope 鉴权（可选 HMAC 防重放）与每 Key 配额；Webhook 回调 `/api/open/webhook/:eventKey` 按 HMAC 签名或共享令牌校验，重复投递复用全局幂等中间件。
@@ -225,6 +275,15 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 - 项目接法：业务表加 `orgId VARCHAR(64)` 列并在 `server.js` 的 `ORG_SCOPED_TABLES` 登记即可自动生效。
 - 按辖区分发：`notification_rules.recipients` 支持 `role:网格员@org:{data}`、`role:书记@org:V2`、`user:zhangsan@org:{data}`，`{data}` 由事件数据所属组织替换；桥接器从 `req.orgScope` 透传组织上下文。缺组织上下文或无成员时跳过而不误发全员/admin（fail-closed）；原 `用户名 / role:admin / *` 语法保持兼容。真实角色名录、超期通知策略属项目配置（manual）。
 
+**第二批 16 项业务/运维/数据/安全/体验功能（2026-12）**
+- 业务：审批中心（工作流待办 + 结果回传）、公告管理、组织通讯录、日程日历。
+- 运维：日志检索（模块/动作/TraceID + 文件尾）、链路追踪（Span 瀑布 + 采样策略）、服务健康聚合（平台/DB/熔断/缓存一屏）。
+- 数据：报表设计器、数据库连接管理（9 方言）、数据归档管理（冷热分层 + 先归档后清除）。
+- 安全：密钥轮换看板（台账元数据）、双因素强制策略（配置中心 + TOTP 状态）、审计时间线回放（快照 + 增强日志）、权限申请审批闭环。
+- 体验：主题编辑器（在线调色 + CSS 变量）、首页卡片编排（标题/路由/列宽/排序）。
+- 实现：审批/通讯录/日志/追踪/健康/归档/双因素/审计回放复用已有 API；公告/日程/报表/连接/密钥/权限申请/首页卡片走通用 `module-data` 基座（`server/routes/modules-data.js`，落 `app_configs`，零 DB 迁移，`/api/modules/:module` CRUD + seed）。前端统一组件 `GenericModuleView.vue` 配置驱动表格/表单/筛选/统计。
+- 接线：16 项已同步 `SIDE_MENUS` + `LOGIN_MODULES` + `router.ts` + `capabilities.json`（共 40 项能力）；`npm run check:new-modules` 核验五处接线，`npm run check:capability-usage` 核验注册表使用，均接入 CI。
+
 侧边栏「安全自检」页把密钥扫描、冗余代码审查、等保技术项自查集中到一个界面：管理员可勾选执行或「一键执行全部」，并可切换等保二级/三级基线。结果与 CI 门禁使用**同一脚本、同一口径**（页面展示的是脚本的 `--json` 输出），属于按需自查入口，不替代 CI 阻断。
 
 | 接口 | 作用 |
@@ -234,13 +293,15 @@ docker compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
 
 安全边界：仅管理员可调用；检测项 id 走固定白名单，脚本路径与参数不可由请求指定；`execFile` 直接启动 Node 子进程、不经过 shell，杜绝命令注入；每用户+IP 限频、全局单并发、单次超时（按检测项分级）、stderr 不回传；每次执行写操作审计。**生产环境默认关闭**，需显式设置 `SECURITY_UI_ENABLED=true` 才启用；`SECURITY_UI_TIMEOUT_MS` / `SECURITY_UI_RATE_MAX` / `SECURITY_UI_RATE_WINDOW_MS` 可调。页面结果与脚本自查一样，不构成等保测评结论。
 
-**29 项检测清单（页面可勾选执行，CI 自动跑）**
+**31 项检测清单（页面可勾选执行，CI 自动跑）**
 
 | # | 检测项 | 默认口径 |
 |---|---|---|
 | 1 | 硬编码密钥扫描 | 高危阻断 |
 | 2 | 冗余代码审查 | 仅告警 |
 | 3 | 等保合规自查 | 缺失阻断，人工项提示；`--out` 导出证据包 |
+| 3b | 等保三级专项核验 | IP 自动阻断 / 审计防篡改 / 密钥轮换 / 多因素 / 剩余信息；manual 项不静默通过 |
+| 3c | 第二批功能接线核验 | 审批/公告/通讯录/日程/日志检索/链路追踪/健康/报表/连接/归档/密钥/双因素/审计回放/权限申请/主题/首页编排共 16 项的 view/路由/菜单/导览/注册表接线；断裂阻断 |
 | 4 | API 暴露面自查 | 公开写接口阻断 |
 | 5 | 配置基线漂移检测 | 实际 `.env` 弱值阻断（CI 无 `.env` 标人工） |
 | 6 | SQL 危险拼接扫描 | 请求对象插值阻断，其余提示 |
@@ -381,12 +442,12 @@ CI 生成 CycloneDX SBOM 至 `docs/sbom.json`；最终法律结论与合同知�
 | 组件 | 文件 | 说明 |
 |---|---|---|
 | 主题切换 | `composables/useTheme.ts` + `themes.css` | 紫蓝/亮色/暗色三套，localStorage 持久化 |
-| 布局设置抽屉 | `components/SettingsDrawer.vue` | 主题/多标签/紧凑模式/侧边栏折叠 |
+| 布局设置抽屉 | `components/SettingsDrawer.vue` | 主题/多标签/紧凑模式/侧边栏折叠；入口在左侧菜单栏**底部 ⚙️ 设置**（全站常驻，不只首页顶栏有） |
 | 多标签页导航 | `stores/tabs.ts` + `components/TabBar.vue` | 打开/关闭/关闭其他/右键菜单 + KeepAlive 缓存 |
 | 返回顶部 | `components/BackToTop.vue` | 监听 `.content` 滚动，平滑回顶 |
 | 骨架屏 | `components/PageSkeleton.vue` | 通用列表骨架，各页面可复用 |
 | 引导页 | `views/OnboardingView.vue` | 首次登录 4 步特性引导，localStorage 记住 |
-| AI 助手悬浮球 | `components/AiAssistant.vue` | 零后端依赖演示版；把 `askAI()` 换成 `/api/ai/chat` 即接真实 AI |
+| AI 助手悬浮球 | `components/AiAssistant.vue` | 走后端 `/api/ai/chat`（配置 `LLM_API_URL`/`LLM_API_KEY` 即接真实模型）；后端不可用时回落本地规则并标注"演示回答" |
 
 ### 安全补强
 | 组件 | 文件 | 说明 |

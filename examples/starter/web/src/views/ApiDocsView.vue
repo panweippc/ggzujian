@@ -223,7 +223,7 @@ onMounted(async () => {
 <style scoped>
 .api-docs { min-height: 100%; display: flex; flex-direction: column; }
 .ad-body { padding: 20px 24px; flex: 1; }
-.tip-bar { background: rgba(102,126,234,.06); border: 1px solid rgba(102,126,234,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 12px; }
+.tip-bar { background: rgba(24, 95, 165,.06); border: 1px solid rgba(24, 95, 165,.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--primary-color); margin-bottom: 12px; }
 .dialect-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; margin-bottom: 16px; color: var(--text-secondary); }
 .dialect-label { font-weight: 600; margin-right: 4px; }
 .detail { padding: 4px 12px 10px; background: var(--card-bg); }

@@ -209,22 +209,22 @@ onMounted(() => ns.startPolling());
 .header-actions { display: flex; gap: 8px; }
 .tabs-bar { display: flex; margin-bottom: 12px; background: #f5f7fa; border-radius: 8px; overflow: hidden; }
 .tab-btn { flex: 1; padding: 10px; border: none; background: transparent; cursor: pointer; font-size: 14px; color: #666; transition: all 0.3s; font-family: inherit; }
-.tab-btn.active { background: #fff; color: #667eea; font-weight: 600; box-shadow: 0 2px 8px rgba(102,126,234,0.15); }
+.tab-btn.active { background: #fff; color: #185fa5; font-weight: 600; box-shadow: 0 2px 8px rgba(24, 95, 165,0.15); }
 .filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .filter-label { font-size: 13px; color: #909399; }
 .filter-chip { padding: 4px 12px; border: 1px solid #dcdfe6; border-radius: 14px; background: #fff; color: #606266; font-size: 12px; cursor: pointer; font-family: inherit; }
-.filter-chip.active { border-color: #667eea; color: #667eea; background: #f0f4ff; }
+.filter-chip.active { border-color: #185fa5; color: #185fa5; background: #f0f4ff; }
 .notification-list { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); min-height: 200px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: #999; }
 .empty-icon { font-size: 48px; margin-bottom: 12px; }
 .notification-item { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #f0f2f5; cursor: pointer; transition: background 0.2s; position: relative; }
 .notification-item:hover { background: #f8f9fb; }
 .notification-item.unread { background: #f0f4ff; }
-.notif-dot { position: absolute; left: 10px; top: 22px; width: 6px; height: 6px; border-radius: 50%; background: #667eea; }
+.notif-dot { position: absolute; left: 10px; top: 22px; width: 6px; height: 6px; border-radius: 50%; background: #185fa5; }
 .notif-icon { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; margin-left: 6px; }
 .notif-body { flex: 1; min-width: 0; }
 .notif-title { font-size: 14px; font-weight: 500; color: #1a1a2e; margin-bottom: 4px; }
-.src-tag { font-size: 11px; font-weight: 400; color: #667eea; background: #f0f4ff; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+.src-tag { font-size: 11px; font-weight: 400; color: #185fa5; background: #f0f4ff; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
 .notif-content { font-size: 13px; color: #666; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .notif-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .notif-time { font-size: 12px; color: #bbb; }
